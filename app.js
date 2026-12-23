@@ -130,16 +130,16 @@ function setLevel0(d, lvl, quiet) {
   logA(`ha segnato ${d.name}: ${lvl === 'finito' ? (spare ? 'confezione finita, aperta la successiva' : 'finito') : lvl === 'poco' ? 'quasi finito' : lvl === 'meta' ? 'a metà' : 'pieno'}`);
   if (lvl === 'finito') {
     if (spare) { save('dispensa', d.id, { ...d, qty: round(q - 1), lvl: 'pieno' }); if (!quiet) toast(`${d.name}: aperta una nuova confezione`); return }
-    save('dispensa', d.id, { ...d, qty: 0, lvl: 'pieno' }); addToSpesa([{ name: d.name, qty: null, unit: pk ? d.unit || 'conf' : 'conf' }]); if (!quiet) toast(`${d.name} finito, messo in spesa`); return
+    save('dispensa', d.id, { ...d, qty: 0, lvl: 'pieno' }); if (!quiet) askSpesa([d], `${nice(d.name)} finito`); return
   }
   save('dispensa', d.id, { ...d, lvl });
-  if (lvl === 'poco' && !spare && !S.spesa.some(x => !x.done && same(x.name, d.name))) { addToSpesa([{ name: d.name, qty: null, unit: pk ? d.unit || 'conf' : 'conf' }]); if (!quiet) toast(`${d.name} quasi finito: aggiunto alla spesa`) }
+  if (lvl === 'poco' && !spare && !quiet) askSpesa([d], `${nice(d.name)} quasi finito`)
 }
 // dopo aver cucinato: un tocco per dire com'è rimasto ciò che si misura "per livello"
 function levelAsk(ids) {
   ids = [...new Set(ids)].filter(id => S.disp.some(d => d.id === id)); if (!ids.length) return;
   const rowL = d => `<div class="la" data-id="${d.id}"><b>${esc(d.name)}</b><div class="segc">${[...LEVELS, ['finito', 'Finita']].map(([k, l]) => `<button type="button" data-lv="${k}" class="${(d.lvl || 'pieno') === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>`;
-  modal(`<h2>Com'è rimasto?</h2><p class="sub">Un tocco per ognuno, solo se è cambiato. Quando scrivi Poco o Finita lo metto in spesa.</p><div id="las">${ids.map(id => rowL(S.disp.find(d => d.id === id))).join('')}</div><div class="acts"><button class="bp" data-act="close">Fatto</button></div>`, m => {
+  modal(`<h2>Com'è rimasto?</h2><p class="sub">Un tocco per ognuno, solo se è cambiato. Se è finito ti chiedo se metterlo in spesa.</p><div id="las">${ids.map(id => rowL(S.disp.find(d => d.id === id))).join('')}</div><div class="acts"><button class="bp" data-act="close">Fatto</button></div>`, m => {
     m.querySelector('#las').addEventListener('click', e => { const b = e.target.closest('[data-lv]'); if (!b) return; const r = b.closest('.la'); const d = S.disp.find(x => x.id === r.dataset.id); if (!d) return; setLevel(d, b.dataset.lv); const nd = S.disp.find(x => x.id === d.id); r.outerHTML = rowL(nd) })
   })
 }
@@ -404,10 +404,10 @@ function useStep(d) { const u = d.unit || 'pz'; if (u === 'g' || u === 'ml') { c
 function quickMinus(id) {
   const d = S.disp.find(x => x.id === id); if (!d) return; S.movRec = []; const old = { ...d };
   try {
-    if (isLv(d)) { withHow('usato', () => setLevel(d, LV_NEXT[d.lvl || 'pieno'] || 'finito', true)); const nd = S.disp.find(x => x.id === id) || {}; toast(`${d.name}: ${zero(nd) ? 'finito, messo in spesa' : nd.qty < old.qty ? 'aperta una nuova confezione' : nd.lvl === 'poco' ? 'quasi finito' : 'a metà'}`, undoFn([old], S.movRec)); return }
-    if (d.qty == null || d.unit === 'qb') { withHow('finito', () => save('dispensa', d.id, { ...d, qty: 0 })); addToSpesa([{ name: d.name, qty: null, unit: spesaUnit(d.name) }]); toast(`${d.name} finito, messo in spesa`, undoFn([old], S.movRec)); return }
+    if (isLv(d)) { withHow('usato', () => setLevel(d, LV_NEXT[d.lvl || 'pieno'] || 'finito', true)); const nd = S.disp.find(x => x.id === id) || {}; if (zero(nd)) { askSpesa([d], `${nice(d.name)} finito`, undoFn([old], S.movRec)); return } toast(`${d.name}: ${zero(nd) ? 'finito' : nd.qty < old.qty ? 'aperta una nuova confezione' : nd.lvl === 'poco' ? 'quasi finito' : 'a metà'}`, undoFn([old], S.movRec)); return }
+    if (d.qty == null || d.unit === 'qb') { withHow('finito', () => save('dispensa', d.id, { ...d, qty: 0 })); askSpesa([d], `${nice(d.name)} finito`, undoFn([old], S.movRec)); return }
     const st = useStep(d); const nq = round(Math.max(0, d.qty - st)); withHow(nq <= 0 ? 'finito' : 'usato', () => save('dispensa', d.id, { ...d, qty: nq }));
-    if (nq <= 0) { addToSpesa([{ name: d.name, qty: null, unit: spesaUnit(d.name) }]); toast(`${d.name} finito, messo in spesa`, undoFn([old], S.movRec)) }
+    if (nq <= 0) askSpesa([d], `${nice(d.name)} finito`, undoFn([old], S.movRec))
     else toast(`${d.name}: −${fmtQ(st, d.unit)}, ne restano ${fmtQ(nq, d.unit)}`, undoFn([old], S.movRec))
   } finally { S.movRec = null }
 }
@@ -518,15 +518,15 @@ function useModal(pre) {
       const stp = e.target.closest('[data-us]'); if (stp) { const u = s.u || d.unit; const k = u === 'g' || u === 'ml' ? 50 : u === 'kg' || u === 'l' ? .1 : 1; const base = s.all ? (conv(d.name, d.qty, d.unit, u) ?? d.qty) : s.q || 0; s.all = false; s.q = Math.max(0, round(base + (+stp.dataset.us) * k)); s.u = u; const c = conv(d.name, s.q, u, d.unit); if (c != null && c >= d.qty) s.all = true; draw() } });
     list.addEventListener('change', e => { if (!e.target.matches('[data-uq]')) return; const w = e.target.closest('.urw'); const s = sel[w.dataset.id]; if (s) { s.q = parseFloat(e.target.value) || 0; draw() } });
     $m('#uok').onclick = () => {
-      const olds = [], done = []; S.movRec = []; let movs;
+      const olds = [], done = [], finL = []; S.movRec = []; let movs;
       try { withHow(mode === 'ricetta' ? 'cucinato' : 'usato', () => order.forEach(id => { const r = sel[id]; const d = S.disp.find(x => x.id === id); if (!d || !r) return; olds.push({ ...d });
-        if (isLv(d)) { if (r.lv) { setLevel(d, r.lv, true); done.push(nice(d.name)) } return }
+        if (isLv(d)) { if (r.lv) { setLevel(d, r.lv, true); done.push(nice(d.name)); if (zero(S.disp.find(x => x.id === d.id) || {})) finL.push(d) } return }
         let nq; if (r.all) nq = 0; else { nq = consume(d, r.q, r.u || d.unit); if (nq == null || !(r.q > 0)) return }
         withHow(nq <= 0 ? (S.how === 'cucinato' ? 'cucinato' : 'finito') : S.how, () => save('dispensa', d.id, { ...d, qty: nq })); done.push(nice(d.name));
-        if (nq <= 0) addToSpesa([{ name: d.name, qty: null, unit: spesaUnit(d.name) }], true) })) } finally { movs = S.movRec; S.movRec = null }
+        if (nq <= 0) finL.push(d) })) } finally { movs = S.movRec; S.movRec = null }
       if (!done.length) { toast('Niente da togliere: controlla le quantità'); return }
       logA((mode === 'ricetta' && ricSel ? `ha cucinato ${ricSel.name} e tolto dalla dispensa: ` : 'ha usato: ') + listTxt(done));
-      close(); toast(`Dispensa aggiornata: ${listTxt(done)}`, undoFn(olds, movs))
+      close(); askSpesa(finL, `Dispensa aggiornata: ${listTxt(done)}`, undoFn(olds, movs))
     };
     if (pre) { const d = S.disp.find(x => x.id === pre); if (d) { setSel(d.id, defRow(d)); open = single(d) ? null : d.id } }
     draw()
@@ -585,7 +585,7 @@ function reportModal(w = 0) {
   <div class="acts"><button class="bg" data-act="keeprep">Condividi</button><button class="bp" data-act="close">Fatto</button></div>`, m => {
     m.querySelectorAll('[data-rw]').forEach(x => x.onclick = () => reportModal(+x.dataset.rw));
     const ck = m.querySelector('#chk'); if (ck) ck.addEventListener('click', e => { const bt = e.target.closest('[data-ck]'); if (!bt) return; const r = bt.closest('.ck'); const d = S.disp.find(x => x.id === r.dataset.id); if (!d) return;
-      if (bt.dataset.ck === 'si') stillThere([d.id]); else { S.movRec = []; const old = { ...d }; try { withHow('finito', () => { if (isLv(d)) save('dispensa', d.id, { ...d, qty: 0, lvl: 'pieno' }); else save('dispensa', d.id, { ...d, qty: 0 }) }); addToSpesa([{ name: d.name, qty: null, unit: spesaUnit(d.name) }], true) } finally { var mv = S.movRec; S.movRec = null } toast(`${d.name} finito, messo in spesa`, () => { undoDisp([old], mv); reportModal(w) }) }
+      if (bt.dataset.ck === 'si') stillThere([d.id]); else { S.movRec = []; const old = { ...d }; try { withHow('finito', () => { if (isLv(d)) save('dispensa', d.id, { ...d, qty: 0, lvl: 'pieno' }); else save('dispensa', d.id, { ...d, qty: 0 }) }) } finally { var mv = S.movRec; S.movRec = null } askSpesa([d], `${nice(d.name)} finito`, () => { undoDisp([old], mv); reportModal(w) }) }
       r.remove(); if (!ck.children.length) reportModal(w) });
     const all = m.querySelector('#ckall'); if (all) all.onclick = () => { stillThere([...m.querySelectorAll('#chk .ck')].map(r => r.dataset.id)); toast('Segnate: ci sono ancora'); reportModal(w) };
     S.repW = w
@@ -600,6 +600,79 @@ function reportText(w) {
 
 // nomi in ordine: "pasta" diventa "Pasta" (una volta sola, anche per le cose già salvate)
 function fixCaps(c) { S.capsDone = S.capsDone || {}; if (S.capsDone[c]) return; S.capsDone[c] = true; const L = S[KEY[c]].filter(x => x.name && x.name !== nice(x.name)).map(x => ({ ...x, name: nice(x.name) })); if (L.length) saveMany(c, L) }
+/* ---------- finito: chiedo (senza imporlo) se metterlo in spesa ---------- */
+function askSpesa(ds, text, undo) {
+  ds = ds.filter(d => d && !S.spesa.some(x => !x.done && same(x.name, d.name)));
+  const nm = listTxt(ds.map(d => nice(d.name)));
+  if (!ds.length) { if (text) toast(text, undo); return }
+  toast((text ? text + ' · ' : '') + (ds.length === 1 ? 'In spesa?' : 'Metterli in spesa?'), undo, { label: 'In spesa', fn: () => { addToSpesa(ds.map(d => ({ name: d.name, qty: null, unit: isLv(d) && isPack(d.unit) ? d.unit || 'conf' : spesaUnit(d.name) }))); toast(nm + (ds.length === 1 ? ' in spesa' : ': in spesa')) } })
+}
+
+/* ---------- scorrere le righe della dispensa: da un lato togli, dall'altro aggiungi ---------- */
+const singleOf = d => !isLv(d) && (d.qty == null || d.unit === 'qb' || (d.qty <= 1 && (d.unit === 'pz' || isPack(d.unit))));
+function useDefault(d) {
+  if (isLv(d)) return { lv: LV_NEXT[d.lvl || 'pieno'] || 'finito' };
+  if (singleOf(d)) return { all: true };
+  const p = prof(d.name); const u = p.use && p.use !== 'pz' && conv(d.name, 1, p.use, d.unit) != null ? p.use : d.unit || 'pz';
+  const q = p.per && u === p.use ? p.per : (u === 'g' || u === 'ml' ? 100 : u === 'kg' || u === 'l' ? .1 : 1);
+  const c = conv(d.name, q, u, d.unit); if (c != null && c >= d.qty) return { all: true };
+  return { q: round(q), u }
+}
+const smallStep = u => u === 'g' || u === 'ml' ? 50 : u === 'kg' || u === 'l' ? .1 : 1;
+function swipeRows(box, onSwipe, dirOf) {
+  let st = null, noClick = false; const lim = 76;
+  const reset = s => { s.f.style.transition = 'transform .18s ease'; s.f.style.transform = ''; s.w.classList.remove('go', 'go-rm', 'go-add'); setTimeout(() => { s.f.style.transition = '' }, 200) };
+  box.addEventListener('pointerdown', e => { const f = e.target.closest('.swf'); if (!f || (e.pointerType === 'mouse' && e.button !== 0)) return; st = { f, w: f.parentNode, x: e.clientX, y: e.clientY, dx: 0, mv: false, id: f.closest('[data-sid]').dataset.sid, pid: e.pointerId, both: f.closest('[data-both]') } });
+  box.addEventListener('pointermove', e => { if (!st || e.pointerId !== st.pid) return; const dx = e.clientX - st.x, dy = e.clientY - st.y;
+    if (!st.mv) { if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { st = null; return } if (Math.abs(dx) < 12) return; st.mv = true; try { st.f.setPointerCapture(e.pointerId) } catch (er) { } }
+    const rmLeft = dirOf() === 'sx'; let v = Math.max(-150, Math.min(150, dx)); if (!st.both) v = rmLeft ? Math.min(0, v) : Math.max(0, v);
+    st.dx = v; st.f.style.transform = `translateX(${v}px)`; const rm = (v < 0) === rmLeft; st.w.classList.toggle('go', Math.abs(v) > lim); st.w.classList.toggle('go-rm', rm && v !== 0); st.w.classList.toggle('go-add', !rm && v !== 0) });
+  const up = e => { if (!st || e.pointerId !== st.pid) return; const s = st; st = null; reset(s); if (s.mv) { noClick = true; setTimeout(() => noClick = false, 60); if (Math.abs(s.dx) > lim && e.type === 'pointerup') { if (navigator.vibrate) try { navigator.vibrate(12) } catch (er) { } onSwipe(s.id, (s.dx < 0) === (dirOf() === 'sx') ? 'rm' : 'add') } } };
+  box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up);
+  box.addEventListener('click', e => { if (noClick) { e.stopPropagation(); e.preventDefault() } }, true)
+}
+// azioni dalla lista della dispensa
+function dRemove(id) {
+  const d = S.disp.find(x => x.id === id); if (!d || zero(d)) return;
+  if (singleOf(d)) { S.movRec = []; const old = { ...d }; let mv; try { withHow('finito', () => save('dispensa', d.id, { ...d, qty: 0 })) } finally { mv = S.movRec; S.movRec = null } logA('ha finito: ' + d.name); askSpesa([d], `${nice(d.name)} finito`, undoFn([old], mv)); S.dpan = null; return }
+  S.dpan = { id, kind: 'rm', ...useDefault(d) }; render()
+}
+function dAdd(id) {
+  const d = S.disp.find(x => x.id === id); if (!d) return;
+  if (d.qty == null || d.unit === 'qb') { dispModal(d); return }
+  if (isLv(d) || d.unit === 'pz' || isPack(d.unit)) { S.movRec = []; const old = { ...d }; let mv; const nq = round((zero(d) ? 0 : d.qty) + 1);
+    try { withHow('aggiunto', () => save('dispensa', d.id, isLv(d) && zero(d) ? { ...d, qty: 1, lvl: 'pieno' } : { ...d, qty: nq })) } finally { mv = S.movRec; S.movRec = null }
+    toast(`${nice(d.name)}: +1, ora ${isLv(d) ? numFmt.format(nq) + ' ' + uLabel(d.unit || 'conf', nq) : fmtQ(nq, d.unit)}`, undoFn([old], mv)); S.dpan = null; return }
+  S.dpan = { id, kind: 'add', q: stepFor(d.unit), u: d.unit }; render()
+}
+function dPanel(d) {
+  const p = S.dpan; if (!p || p.id !== d.id) return '';
+  const btns = l => `<div class="upa"><button type="button" class="lnk mut" data-dp="x">Annulla</button><button type="button" class="sm on" data-dp="ok">${l}</button></div>`;
+  if (p.kind === 'rm' && isLv(d)) return `<div class="upn"><p class="upq">Com'è rimasto?</p><div class="segc">${[['meta', 'Metà'], ['poco', 'Poco'], ['finito', 'Finita']].map(([k, l]) => `<button type="button" data-dlv="${k}" class="${p.lv === k ? 'on' : ''}">${l}</button>`).join('')}</div>${btns('Fatto')}</div>`;
+  const u = p.u || d.unit;
+  return `<div class="upn"><p class="upq">${p.kind === 'rm' ? 'Quanto ne hai usato?' : 'Quanto ne aggiungi?'} <small>in casa ${esc(fmtQ(zero(d) ? 0 : d.qty, d.unit))}</small></p><div class="upr"><div class="stepper sm2"><button type="button" class="ib" data-ds="-1" aria-label="Meno">−</button><input type="number" step="any" min="0" inputmode="decimal" value="${p.all ? '' : p.q ?? ''}" placeholder="${p.all ? 'tutto' : ''}" data-dq aria-label="Quantità"${p.all ? ' disabled' : ''}><button type="button" class="ib" data-ds="1" aria-label="Più">+</button><span class="uu">${esc(uLabel(u, p.q))}</span></div>${p.kind === 'rm' ? `<button type="button" class="sm${p.all ? ' on' : ''}" data-dp="all">Tutto</button>` : ''}</div>${btns(p.kind === 'rm' ? 'Togli' : 'Aggiungi')}</div>`
+}
+function dPanelClick(e) {
+  const p = S.dpan; if (!p) return false; const t = e.target; const w = t.closest('.upn'); if (!w) return false; const d = S.disp.find(x => x.id === p.id); if (!d) { S.dpan = null; render(); return true }
+  const b = t.closest('[data-dp],[data-dlv],[data-ds]'); if (!b) return true; const ds = b.dataset;
+  if (ds.dlv) { p.lv = ds.dlv; render(); return true }
+  if (ds.ds) { const u = p.u || d.unit; const base = p.all ? (conv(d.name, d.qty, d.unit, u) ?? d.qty) : p.q || 0; p.all = false; p.q = Math.max(0, round(base + (+ds.ds) * smallStep(u))); p.u = u; if (p.kind === 'rm') { const c = conv(d.name, p.q, u, d.unit); if (c != null && c >= d.qty) p.all = true } render(); return true }
+  if (ds.dp === 'x') { S.dpan = null; render(); return true }
+  if (ds.dp === 'all') { p.all = !p.all; if (!p.all) { const df = useDefault({ ...d, qty: d.qty * 2 }); p.q = df.q; p.u = df.u } render(); return true }
+  if (ds.dp === 'ok') {
+    const inp = w.querySelector('[data-dq]'); if (inp && !inp.disabled && inp.value !== '') p.q = parseFloat(inp.value) || 0;
+    const old = { ...d }; S.movRec = []; let mv, msg = '', fin = false;
+    try {
+      if (p.kind === 'rm' && isLv(d)) { setLevel(d, p.lv || 'finito', true); const nd = S.disp.find(x => x.id === d.id) || {}; fin = zero(nd); msg = fin ? `${nice(d.name)} finito` : p.lv === 'finito' ? `${nice(d.name)}: aperta una nuova confezione` : `${nice(d.name)}: ${p.lv === 'poco' ? 'quasi finito' : 'a metà'}` }
+      else if (p.kind === 'rm') { let nq = p.all ? 0 : consume(d, p.q, p.u || d.unit); if (nq == null || (!p.all && !(p.q > 0))) { toast('Controlla la quantità'); return true } withHow(nq <= 0 ? 'finito' : 'usato', () => save('dispensa', d.id, { ...d, qty: nq })); fin = nq <= 0; msg = fin ? `${nice(d.name)} finito` : `${nice(d.name)}: −${fmtQ(p.q, p.u || d.unit)}, ne restano ${fmtQ(nq, d.unit)}` }
+      else { const add = conv(d.name, p.q, p.u || d.unit, d.unit); if (add == null || !(p.q > 0)) { toast('Controlla la quantità'); return true } const nq = round((zero(d) ? 0 : d.qty) + add); withHow('aggiunto', () => save('dispensa', d.id, { ...d, qty: nq })); msg = `${nice(d.name)}: +${fmtQ(p.q, p.u || d.unit)}, ora ${fmtQ(nq, d.unit)}` }
+    } finally { mv = S.movRec; S.movRec = null }
+    S.dpan = null; render(); logA((p.kind === 'rm' ? 'ha usato: ' : 'ha aggiunto: ') + d.name);
+    if (fin) askSpesa([d], msg, undoFn([old], mv)); else toast(msg, undoFn([old], mv)); return true
+  }
+  return true
+}
+
 /* ---------- render ---------- */
 function render() {
   const ready = S.phase === 'ready';
@@ -708,11 +781,12 @@ function renderDisp() {
   const row = (d, showCat) => {
     const dd = d.scad ? daysTo(d.scad) : null; const bits = [isLv(d) && d.lvl && d.lvl !== 'pieno' ? lvText(d) : '', S.luogo === 'tutto' ? LUOGO_L[d.luogo] : '', showCat ? CAT_L[catOf(d)] : ''].filter(Boolean).map(esc);
     if (d.scad) bits.push(`<span class="sc${dd < 0 ? ' bad' : dd <= 3 ? ' warn' : ''}">${dd < 0 ? (d.scadStima ? 'forse scaduto' : 'scaduto') : (d.scadStima ? 'scade circa ' : 'scade ') + scadTxt(d.scad)}</span>`);
-    return `<div class="ri rw"><button class="rb" data-act="dedit" data-id="${d.id}"><span class="rn"><b>${esc(d.name)}</b>${bits.length ? `<small>${bits.join(' · ')}</small>` : ''}</span><span class="rq">${isLv(d) ? `${lvBar(d)}${lvQty(d)}` : d.unit === 'qb' || d.qty == null ? '' : fmtQ(d.qty, d.unit)}</span></button><button class="dm" data-act="dminus" data-id="${d.id}" aria-label="Ne ho usato un po': ${esc(d.name)}">−</button></div>`
+    const rmL = LS.get('swipe', 'sx') === 'sx'; return `<div class="drw${S.dpan && S.dpan.id === d.id ? ' open' : ''}" data-sid="${d.id}" data-both="1"><div class="sw"><div class="swbg"><span class="swl">${rmL ? '+ Aggiungi' : 'Togli'}</span><span class="swr">${rmL ? 'Togli' : '+ Aggiungi'}</span></div><div class="swf"><button class="rb" data-act="dedit" data-id="${d.id}"><span class="rn"><b>${esc(nice(d.name))}</b>${bits.length ? `<small>${bits.join(' · ')}</small>` : ''}</span><span class="rq">${isLv(d) ? `${lvBar(d)}${lvQty(d)}` : d.unit === 'qb' || d.qty == null ? '' : fmtQ(d.qty, d.unit)}</span></button></div></div>${dPanel(d)}</div>`
   };
   const sec = (id, title, n, body, cls = '') => { const closed = !q && S.fold.includes(id); return `<section class="grp ${cls}${closed ? ' closed' : ''}"><h3 data-act="fold" data-v="${id}">${title} <small>${n}</small>${IC.chev}</h3><div class="card">${body}</div></section>` };
   let h = '';
   const mig = S.disp.filter(d => !isLv(d) && !d.trackSet && !zero(d) && prof(d.name).lv);
+  if (S.disp.some(d => !zero(d)) && !LS.get('swhint', 0)) h += `<div class="swh"><span>${LS.get('swipe', 'sx') === 'sx' ? '← Scorri a sinistra per togliere, a destra per aggiungere' : 'Scorri a destra per togliere, a sinistra per aggiungere →'}</span><button class="x" data-act="swhx" aria-label="Ho capito">×</button></div>`;
   const ckl = !q && S.disp.length ? checkList() : []; if (ckl.length) h += `<button class="alert ckal" data-act="report"><b>${ckl.length === 1 ? '1 cosa da verificare' : ckl.length + ' cose da verificare'}</b> ${esc(listTxt(ckl.map(c => c.d.name)))}: ci sono ancora? <small>Tocca per controllare</small></button>`;
   if (mig.length && !q) h += `<div class="alert mig"><b>Da contare per livello?</b> ${mig.slice(0, 4).map(d => esc(d.name)).join(', ')}${mig.length > 4 ? '…' : ''} si usano poco alla volta: invece della quantità basta segnare se sono piene, a metà o quasi finite.<span class="migb"><button class="sm" data-act="migno">No grazie</button><button class="sm on" data-act="migok">Sì, converti</button></span></div>`;
   if (!S.disp.length) h = `<div class="emptyc"><b>La dispensa è vuota</b><p>Tocca + per aggiungere: fotografa un prodotto o lo scontrino, oppure scrivi tutto in una volta.</p><button class="bp" data-act="dplus">Aggiungi</button></div>`;
@@ -1214,9 +1288,9 @@ function settingsModal() {
   <form id="tf"><label>Chiave Tavily<input name="k" type="password" autocomplete="off" value="${esc(tkey())}" placeholder="tvly-…"></label><label class="ck"><input type="checkbox" name="sh"${S.famTkey ? ' checked' : ''}> Usala per tutta la famiglia</label>
   <details class="more"><summary>Indirizzo intermedio (solo se serve)</summary><label>Indirizzo<input name="px" value="${esc(LS.get('tproxy', ''))}" placeholder="https://…workers.dev" autocomplete="off"></label><p class="hint">Lascialo vuoto. Serve solo se il telefono non riesce a collegarsi a Tavily.</p></details>
   <p class="hint" id="tres">${S.famTkey && !LS.get('tkey', '') ? 'Stai usando la chiave condivisa dalla famiglia.' : ''}</p><div class="acts">${tkey() ? '<button type="button" class="bd" id="tdel">Togli</button>' : ''}<button type="button" class="bg" id="ttest">Prova</button><button class="bp">Salva</button></div></form>
-  <h3>Questo telefono</h3><label>Aspetto</label><div class="segc" id="tema">${[['scuro', 'Scuro'], ['chiaro', 'Chiaro'], ['auto', 'Come il telefono']].map(([k, l]) => `<button type="button" data-tm="${k}" class="${LS.get('tema', 'scuro') === k ? 'on' : ''}">${l}</button>`).join('')}</div><label style="margin-top:10px">In "Ho usato", per togliere una cosa scorri verso</label><div class="segc" id="swd">${[['sx', 'Sinistra'], ['dx', 'Destra']].map(([k, l]) => `<button type="button" data-sw="${k}" class="${LS.get('swipe', 'sx') === k ? 'on' : ''}">${l}</button>`).join('')}</div><button class="bg wide" style="margin-top:14px" id="tr">Rivedi la guida iniziale</button><p style="margin:10px 0 0"><button class="bd" id="out" style="margin:0">Esci dalla famiglia su questo telefono</button></p><p class="hint">Versione ${APP_V}</p>`, m => {
+  <h3>Questo telefono</h3><label>Aspetto</label><div class="segc" id="tema">${[['scuro', 'Scuro'], ['chiaro', 'Chiaro'], ['auto', 'Come il telefono']].map(([k, l]) => `<button type="button" data-tm="${k}" class="${LS.get('tema', 'scuro') === k ? 'on' : ''}">${l}</button>`).join('')}</div><label style="margin-top:10px">Per togliere una cosa scorri verso <small>dall'altra parte aggiungi</small></label><div class="segc" id="swd">${[['sx', 'Sinistra'], ['dx', 'Destra']].map(([k, l]) => `<button type="button" data-sw="${k}" class="${LS.get('swipe', 'sx') === k ? 'on' : ''}">${l}</button>`).join('')}</div><button class="bg wide" style="margin-top:14px" id="tr">Rivedi la guida iniziale</button><p style="margin:10px 0 0"><button class="bd" id="out" style="margin:0">Esci dalla famiglia su questo telefono</button></p><p class="hint">Versione ${APP_V}</p>`, m => {
     m.querySelector('#tema').onclick = e => { const b = e.target.closest('[data-tm]'); if (!b) return; LS.set('tema', b.dataset.tm); applyTheme(); m.querySelectorAll('[data-tm]').forEach(x => x.classList.toggle('on', x === b)) };
-    m.querySelector('#swd').onclick = e => { const b = e.target.closest('[data-sw]'); if (!b) return; LS.set('swipe', b.dataset.sw); m.querySelectorAll('[data-sw]').forEach(x => x.classList.toggle('on', x === b)) };
+    m.querySelector('#swd').onclick = e => { const b = e.target.closest('[data-sw]'); if (!b) return; LS.set('swipe', b.dataset.sw); LS.del('swhint'); render(); m.querySelectorAll('[data-sw]').forEach(x => x.classList.toggle('on', x === b)) };
     m.querySelector('#inv').onclick = () => shareText('Cosa si mangia?', 'Entra nella nostra app della cucina: ' + inviteLink());
     m.querySelector('#nm').onclick = namesModal; m.querySelector('#ab').onclick = () => habitsModal(); m.querySelector('#ac').onclick = activityModal; m.querySelector('#gu').onclick = tastesModal; m.querySelector('#bk').onclick = backupModal; m.querySelector('#lbm').onclick = libroAdmin; m.querySelector('#tr').onclick = () => tourModal();
     const gsave = f => { const key = E(f, 'k').value.trim(), sh = E(f, 'sh').checked; LS.set('gkey', key); LS.set('gmodel', E(f, 'm').value.trim()); LS.del('gauto2'); LS.del('gok'); if (F && (sh ? key !== S.famKey : !!S.famKey)) { S.famKey = sh ? key : ''; F.fs.setDoc(famRef(), { gkey: sh && key ? key : F.fs.deleteField() }, { merge: true }).catch(werr) } };
@@ -1251,10 +1325,11 @@ function namesModal() {
   })
 }
 
-let tt; function toast(t, undo) {
-  const el = $('#toast'); el.innerHTML = `<span>${esc(t)}</span>${undo ? '<button id="tundo">Annulla</button>' : ''}`; el.classList.toggle('act', !!undo);
+let tt; function toast(t, undo, extra) {
+  const el = $('#toast'); el.innerHTML = `<span>${esc(t)}</span>${extra ? `<button id="tex" class="tex">${esc(extra.label)}</button>` : ''}${undo ? '<button id="tundo">Annulla</button>' : ''}`; el.classList.toggle('act', !!(undo || extra));
   if (undo) el.querySelector('#tundo').onclick = () => { el.classList.remove('show'); undo() };
-  el.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => el.classList.remove('show'), undo ? 6500 : 2800)
+  if (extra) el.querySelector('#tex').onclick = () => { el.classList.remove('show'); extra.fn() };
+  el.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => el.classList.remove('show'), extra ? 9000 : undo ? 6500 : 2800)
 }
 // elimina con possibilità di ripensarci
 function delU(c, id, what) { const old = S[KEY[c]].find(x => x.id === id); if (!old) return; S.lastMov = null; del(c, id); const lm = S.lastMov; const { id: _i, ...data } = old; toast(`${what || old.name || 'Elemento'}: eliminato`, () => { if (c === 'dispensa') undoDisp([old], [lm]); else save(c, id, data) }) }
@@ -1568,7 +1643,7 @@ function dispModal(d) {
       if (e.submitter && e.submitter.value === 'more') { toast(name + ' aggiunto'); dispModal(); const r2 = $('#f').querySelector(`input[name=luogo][value=${luogo}]`); if (r2 && lr && touched) r2.checked = true } else close()
     };
     const x = m.querySelector('#del'); if (x) x.onclick = () => { close(); delU('dispensa', d.id); logA('ha tolto dalla dispensa: ' + d.name) };
-    const fb = m.querySelector('#fin'); if (fb) fb.onclick = () => { close(); if (isLv(d)) { setLevel(d, 'finito'); return } const old = { ...d }; S.lastMov = null; withHow('finito', () => save('dispensa', d.id, { ...d, qty: 0 })); const lm = S.lastMov; addToSpesa([{ name: d.name, qty: null, unit: spesaUnit(d.name) }]); toast(d.name + ' finito, messo in spesa', () => { undoDisp([old], [lm]); S.spesa.filter(y => !y.done && same(y.name, d.name) && y.qty == null).forEach(y => del('spesa', y.id)) }) }
+    const fb = m.querySelector('#fin'); if (fb) fb.onclick = () => { close(); if (isLv(d)) { setLevel(d, 'finito'); return } const old = { ...d }; S.lastMov = null; withHow('finito', () => save('dispensa', d.id, { ...d, qty: 0 })); const lm = S.lastMov; askSpesa([d], `${nice(d.name)} finito`, () => undoDisp([old], [lm])) }
   })
 }
 const spesaUnit = name => { const p = prof(name); return p.pu || (isPack(p.u) ? p.u : 'pz') };
@@ -2089,6 +2164,7 @@ function bulkReview(L, label) {
 
 /* ---------- eventi ---------- */
 document.addEventListener('click', e => {
+  if (e.target.closest && e.target.closest('#dlist .upn')) { dPanelClick(e); return }
   if (e.target.id === 'modal') { close(); return } const b = e.target.closest('[data-act]'); if (!b) return; const a = b.dataset.act, ds = b.dataset;
   if (a === 'close') close(); else if (a === 'reload') location.reload(); else if (a === 'tab') go(ds.v); else if (a === 'live') liveScan(); else if (a === 'osp') guestModal(ds.d, ds.meal); else if (a === 'chef') cycleChef(ds.d, ds.meal); else if (a === 'plan') planModal(); else if (a === 'miss') missModal(); else if (a === 'shop') shopMode();
   else if (a === 'shtog') { const x = S.spesa.find(y => y.id === ds.id); if (x) save('spesa', x.id, { ...x, done: !x.done }) }
@@ -2106,7 +2182,7 @@ document.addEventListener('click', e => {
   else if (a === 'delimp') { const p = pres(ds.d, ds.m); const old = p.imp || []; setPres(ds.d, ds.m, { imp: old.filter((_, i) => i !== +ds.i) }); toast('Impegno eliminato', () => setPres(ds.d, ds.m, { imp: old })) }
   else if (a === 'luogo') { S.luogo = ds.v; render() } else if (a === 'photo') photoModal(); else if (a === 'dadd') dispModal(); else if (a === 'dbulk') bulkModal(); else if (a === 'scan') scanModal();
   else if (a === 'dedit') dispModal(S.disp.find(x => x.id === ds.id));
-  else if (a === 'dminus') quickMinus(ds.id); else if (a === 'duse') useModal(ds.id); else if (a === 'report') reportModal(0); else if (a === 'keeprep') shareText('Resoconto della settimana', reportText(S.repW || 0));
+  else if (a === 'swhx') { LS.set('swhint', 1); render() } else if (a === 'dminus') quickMinus(ds.id); else if (a === 'duse') useModal(ds.id); else if (a === 'report') reportModal(0); else if (a === 'keeprep') shareText('Resoconto della settimana', reportText(S.repW || 0));
   else if (a === 'dq') { const d = S.disp.find(x => x.id === ds.id); if (d) save('dispensa', d.id, { ...d, qty: Math.max(0, round((d.qty || 0) + (+ds.v) * stepFor(d.unit))) }) }
   else if (a === 'dzero') { const d = S.disp.find(x => x.id === ds.id); if (d) { withHow('finito', () => save('dispensa', d.id, { ...d, qty: 0 })); addToSpesa([{ name: d.name, qty: null, unit: spesaUnit(d.name) }]); toast(d.name + ' messo in spesa') } }
   else if (a === 'd2spesa') { const d = S.disp.find(x => x.id === ds.id); if (d) { addToSpesa([{ name: d.name, qty: null, unit: spesaUnit(d.name) }]); toast(d.name + ' messo in spesa') } }
@@ -2118,6 +2194,7 @@ document.addEventListener('click', e => {
   else if (a === 'keepdisp') { if (!S.disp.length) { toast('La dispensa è vuota'); return } shareText('In casa', LUOGHI.map(([k, l]) => { const L = S.disp.filter(d => d.luogo === k && !(typeof d.qty === 'number' && d.qty <= 0)); return L.length ? `${l}:\n${L.map(d => `- ${d.name}${d.qty != null ? ' ' + fmtQ(d.qty, d.unit) : ''}${d.scad ? ' (scade ' + scadTxt(d.scad) + ')' : ''}`).join('\n')}` : '' }).filter(Boolean).join('\n\n')) }
 });
 document.addEventListener('change', e => { const id = e.target.dataset && e.target.dataset.sp; if (id) { const x = S.spesa.find(s => s.id === id); if (x) save('spesa', id, { ...x, done: e.target.checked }) } });
+swipeRows($('#dlist'), (id, k) => k === 'rm' ? dRemove(id) : dAdd(id), () => LS.get('swipe', 'sx'));
 $('#q').addEventListener('input', e => { S.q = e.target.value; renderDisp() });
 $('#rq').addEventListener('input', e => { S.rq = e.target.value; renderRic() });
 document.addEventListener('change', e => { const id = e.target.id; if (id === 'rmode') { rfState().mode = e.target.value; S.lmax = 60; renderRic() } else if (id === 'rfonte') { rfState().fonte = e.target.value; S.lmax = 60; renderRic() } });
