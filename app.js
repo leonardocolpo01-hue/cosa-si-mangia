@@ -445,7 +445,7 @@ function useModal(pre) {
     const u = s.u || d.unit;
     return `<div class="upn"><p class="upq">Quanto ne hai usato? <small>in casa ${esc(fmtQ(d.qty, d.unit))}</small></p><div class="upr"><div class="stepper sm2"><button type="button" class="ib" data-us="-1" aria-label="Meno">−</button><input type="number" step="any" min="0" inputmode="decimal" value="${s.all ? '' : s.q ?? ''}" placeholder="${s.all ? 'tutto' : ''}" data-uq aria-label="Quantità usata"${s.all ? ' disabled' : ''}><button type="button" class="ib" data-us="1" aria-label="Più">+</button><span class="uu">${esc(uLabel(u, s.q))}</span></div><button type="button" class="sm${s.all ? ' on' : ''}" data-uall>Tutto</button></div><div class="upa"><button type="button" class="lnk mut" data-unot>Non togliere</button><button type="button" class="sm on" data-uok>Fatto</button></div></div>`
   };
-  const itemH = d => { const s = sel[d.id]; return `<div class="urw${s ? ' sel' : ''}${open === d.id ? ' open' : ''}" data-id="${d.id}"><div class="sw"><div class="swbg d-${dir}"><span>${s ? 'Non togliere' : 'Togli'}</span></div><div class="swf"><span class="rn"><b>${esc(nice(d.name))}</b>${haveTxt(d) ? `<small>${esc(haveTxt(d))}</small>` : ''}</span>${s ? `<span class="utag">${esc(selTxt(d, s))}</span>` : `<span class="uhint" aria-hidden="true">${dir === 'sx' ? '‹' : '›'}</span>`}</div></div>${open === d.id && s ? panel(d, s) : ''}</div>` };
+  const itemH = d => { const s = sel[d.id]; return `<div class="urw${s ? ' sel' : ''}${open === d.id ? ' open' : ''}" data-id="${d.id}"><div class="sw"><div class="swbg d-${dir}"><span>${s ? 'Non togliere' : 'Togli'}</span></div><div class="swf">${icoH(d)}<span class="rn"><b>${esc(nice(d.name))}</b>${haveTxt(d) ? `<small>${esc(haveTxt(d))}</small>` : ''}</span>${s ? `<span class="utag">${esc(selTxt(d, s))}</span>` : `<span class="uhint" aria-hidden="true">${dir === 'sx' ? '‹' : '›'}</span>`}</div></div>${open === d.id && s ? panel(d, s) : ''}</div>` };
   modal(`<h2>Cosa hai usato?</h2>
   <div class="segc" id="umode"><button type="button" data-um="usato" class="on">Dalla dispensa</button><button type="button" data-um="ricetta">Ho cucinato una ricetta</button></div>
   <div id="u1"><form id="uf" class="uin"><input id="uin" type="search" placeholder="Cerca, oppure scrivi: 200 g pasta, 2 uova" autocomplete="off">${micHtml()}</form>
@@ -673,6 +673,31 @@ function dPanelClick(e) {
   return true
 }
 
+/* ---------- icone dei prodotti (come nelle app di dispensa: si riconosce a colpo d'occhio) ---------- */
+const EMO = [
+  [/spaghett|pasta|penne|fusill|rigaton|maccheron|tagliatell|lasagn|gnocch|ravioli|tortellin/, '🍝'], [/riso|risotto|couscous|cous cous|orzo|farro|quinoa/, '🍚'], [/\bpane\b|pan carr|panin|piadin|grissin|crackers?|fette biscottate|toast/, '🍞'],
+  [/farina|lievito|semola|pangrattato/, '🌾'], [/uov/, '🥚'], [/latte(?! di cocco)|panna|yogurt|kefir/, '🥛'], [/mozzarell|formagg|parmigian|grana|pecorin|ricotta|stracchino|gorgonzola|scamorza|provola|mascarpone|fontina|asiago|emmental|feta/, '🧀'],
+  [/burro|margarina/, '🧈'], [/prosciutt|salam|speck|mortadell|bresaola|pancett|wurstel|salsicc|affettat/, '🥓'], [/pollo|tacchino|petto|cosce|ali di/, '🍗'], [/carne|manzo|vitell|maiale|macinat|bistecc|hamburger|arrost|agnello/, '🥩'],
+  [/tonno|salmone|merluzz|pesce|orata|branzino|sgombr|acciug|alici|baccal|sardin|platessa|bastoncini/, '🐟'], [/gamber|scampi|calamar|polpo|seppi|cozze|vongole|frutti di mare/, '🦐'],
+  [/mel[ae]\b|mele/, '🍎'], [/pera|pere\b/, '🍐'], [/banan/, '🍌'], [/arancia|arance|mandarin|clementin/, '🍊'], [/limon|lime/, '🍋'], [/uva\b/, '🍇'], [/fragol|frutti di bosco|mirtill|lampon/, '🍓'], [/pesca|pesche|albicocc|prugn/, '🍑'], [/kiwi/, '🥝'], [/ananas/, '🍍'], [/anguria|melone/, '🍉'], [/cocco/, '🥥'], [/avocado/, '🥑'],
+  [/pomodor|passata|pelati|polpa di|concentrato/, '🍅'], [/patat/, '🥔'], [/carot/, '🥕'], [/zucchin|cetriol/, '🥒'], [/insalat|lattug|rucola|spinac|bietol|cavolo nero|radicchio|valeriana/, '🥬'], [/broccol|cavolfior|cavol/, '🥦'], [/cipoll|scalogn|porro/, '🧅'], [/aglio/, '🧄'], [/peperon/, '🫑'], [/melanzan/, '🍆'], [/fungh|champignon|porcin/, '🍄'], [/mais|pannocch/, '🌽'], [/pisell|fagiol|ceci|lenticch|legumi|fave|edamame/, '🫘'], [/zucca/, '🎃'], [/peperoncin/, '🌶️'], [/basilic|prezzemol|rosmarin|salvia|origano|timo|menta|erbe/, '🌿'],
+  [/olio|olive/, '🫒'], [/\bsale\b|pepe|spezie|curry|paprika|cannella|noce moscata|dado|brodo/, '🧂'], [/aceto|salsa|maionese|ketchup|senape|pesto|sugo|ragù|ragu/, '🥫'], [/miele|marmellat|confettur|nutella/, '🍯'], [/zuccher/, '🍬'],
+  [/cioccolat|cacao/, '🍫'], [/biscott|frollin|wafer|merendin|crostat/, '🍪'], [/torta|panetton|pandoro|colomba|dolce|budino|tiramis/, '🍰'], [/gelat/, '🍨'], [/patatin|snack|popcorn/, '🍿'], [/caramell|chewing|gomme/, '🍬'],
+  [/noci|nocciol|mandorl|pistacch|arachid|anacard|sesamo|semi/, '🌰'], [/pizza/, '🍕'], [/cereali|muesli|corn ?flakes|fiocchi d'avena|avena/, '🥣'], [/surgelat|ghiaccio/, '🧊'],
+  [/caff/, '☕'], [/\bt[eèé]\b|th[eè]|tisan|infus|camomill/, '🍵'], [/acqua/, '💧'], [/birr/, '🍺'], [/vino|prosecco|spumante/, '🍷'], [/succo|spremut/, '🧃'], [/coca|aranciata|bibit|gassos|tonica|sprite|fanta|energy/, '🥤'], [/liquor|grappa|amaro|whisky|vodka|gin\b|rum\b/, '🥃']
+];
+const CAT_EMO = { carbo: '🌾', verdura: '🥬', frutta: '🍎', proteine: '🍗', latticini: '🧀', condimenti: '🧂', dolci: '🍪', bevande: '🥤', altro: '📦' };
+const CAT_HUE = { carbo: 38, verdura: 120, frutta: 0, proteine: 15, latticini: 48, condimenti: 80, dolci: 330, bevande: 200, altro: 260 };
+const emoOf = d => { const n = norm(d.name); for (const [re, e] of EMO) if (re.test(n)) return e; return CAT_EMO[catOf(d)] || '📦' };
+const icoH = (d, cls = '') => `<span class="pico${cls}" style="--h:${CAT_HUE[catOf(d)] ?? 260}" aria-hidden="true">${emoOf(d)}</span>`;
+const LUOGO_IC = {
+  tutto: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg>',
+  frigo: '<svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M6 10h12M9 5.5v2M9 13v3"/></svg>',
+  dispensa: '<svg viewBox="0 0 24 24"><path d="M8 3h8v3H8z"/><path d="M7 6h10a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z"/><path d="M6 12h12"/></svg>',
+  freezer: '<svg viewBox="0 0 24 24"><path d="M12 2v20M4 7l16 10M20 7L4 17"/><path d="M9 3.5L12 6l3-2.5M9 20.5L12 18l3 2.5"/></svg>'
+};
+const scadLbl = d => { const n = daysTo(d.scad); return n < 0 ? (d.scadStima ? 'forse scaduto' : 'scaduto') : n === 0 ? 'oggi' : n === 1 ? 'domani' : `tra ${n} gg` };
+
 /* ---------- render ---------- */
 function render() {
   const ready = S.phase === 'ready';
@@ -774,28 +799,33 @@ function renderDisp() {
   const q = norm(S.q); const inL = d => S.luogo === 'tutto' || d.luogo === S.luogo;
   const all = S.disp.filter(d => inL(d) && (!q || norm(d.name).includes(q)));
   const cnt = l => S.disp.filter(d => (l === 'tutto' || d.luogo === l) && !zero(d)).length;
-  $('#lgs').innerHTML = [['tutto', 'Tutto'], ...LUOGHI].map(([k, l]) => `<button class="${S.luogo === k ? 'on' : ''}" data-act="luogo" data-v="${k}">${l} <small>${cnt(k)}</small></button>`).join('');
-  const by = (a, b) => String(a.name).localeCompare(b.name, 'it');
+  const exp = l => S.disp.filter(d => (l === 'tutto' || d.luogo === l) && !zero(d) && d.scad && daysTo(d.scad) <= 3).length;
+  $('#lgs').innerHTML = [['tutto', 'Tutto'], ...LUOGHI].map(([k, l]) => { const e = exp(k); return `<button class="lt${S.luogo === k ? ' on' : ''}" data-act="luogo" data-v="${k}"><span class="lti">${LUOGO_IC[k]}</span><b>${cnt(k)}</b><small>${l}</small>${e ? `<i class="ltx" title="In scadenza">${e}</i>` : ''}</button>` }).join('');
+  const by = (a, b) => nice(a.name).localeCompare(nice(b.name), 'it');
   const live = all.filter(d => !zero(d)), fin = all.filter(zero).sort(by);
   const soon = live.filter(d => d.scad && daysTo(d.scad) <= 3).sort((a, b) => a.scad.localeCompare(b.scad));
-  const row = (d, showCat) => {
-    const dd = d.scad ? daysTo(d.scad) : null; const bits = [isLv(d) && d.lvl && d.lvl !== 'pieno' ? lvText(d) : '', S.luogo === 'tutto' ? LUOGO_L[d.luogo] : '', showCat ? CAT_L[catOf(d)] : ''].filter(Boolean).map(esc);
-    if (d.scad) bits.push(`<span class="sc${dd < 0 ? ' bad' : dd <= 3 ? ' warn' : ''}">${dd < 0 ? (d.scadStima ? 'forse scaduto' : 'scaduto') : (d.scadStima ? 'scade circa ' : 'scade ') + scadTxt(d.scad)}</span>`);
-    const rmL = LS.get('swipe', 'sx') === 'sx'; return `<div class="drw${S.dpan && S.dpan.id === d.id ? ' open' : ''}" data-sid="${d.id}" data-both="1"><div class="sw"><div class="swbg"><span class="swl">${rmL ? '+ Aggiungi' : 'Togli'}</span><span class="swr">${rmL ? 'Togli' : '+ Aggiungi'}</span></div><div class="swf"><button class="rb" data-act="dedit" data-id="${d.id}"><span class="rn"><b>${esc(nice(d.name))}</b>${bits.length ? `<small>${bits.join(' · ')}</small>` : ''}</span><span class="rq">${isLv(d) ? `${lvBar(d)}${lvQty(d)}` : d.unit === 'qb' || d.qty == null ? '' : fmtQ(d.qty, d.unit)}</span></button></div></div>${dPanel(d)}</div>`
+  const rmL = LS.get('swipe', 'sx') === 'sx';
+  const row = d => {
+    const sub = []; if (d.scad) { const n = daysTo(d.scad); sub.push(`<span class="sc${n < 0 ? ' bad' : n <= 3 ? ' warn' : ' ok'}"><i></i>${n < 0 ? cap(scadLbl(d)) : 'Scade ' + scadLbl(d)}</span>`) }
+    if (isLv(d) && d.lvl && d.lvl !== 'pieno') sub.push(esc(lvText(d))); if (S.luogo === 'tutto' && d.luogo === 'freezer') sub.push('Freezer');
+    return `<div class="drw${S.dpan && S.dpan.id === d.id ? ' open' : ''}" data-sid="${d.id}" data-both="1"><div class="sw"><div class="swbg"><span class="swl">${rmL ? '+ Aggiungi' : 'Togli'}</span><span class="swr">${rmL ? 'Togli' : '+ Aggiungi'}</span></div><div class="swf"><button class="rb" data-act="dedit" data-id="${d.id}">${icoH(d)}<span class="rn"><b>${esc(nice(d.name))}</b>${sub.length ? `<small>${sub.join('<span class="dot">·</span>')}</small>` : ''}</span><span class="rq">${isLv(d) ? `${lvBar(d)}${lvQty(d)}` : d.unit === 'qb' || d.qty == null ? '' : fmtQ(d.qty, d.unit)}</span></button></div></div>${dPanel(d)}</div>`
   };
   const sec = (id, title, n, body, cls = '') => { const closed = !q && S.fold.includes(id); return `<section class="grp ${cls}${closed ? ' closed' : ''}"><h3 data-act="fold" data-v="${id}">${title} <small>${n}</small>${IC.chev}</h3><div class="card">${body}</div></section>` };
   let h = '';
   const mig = S.disp.filter(d => !isLv(d) && !d.trackSet && !zero(d) && prof(d.name).lv);
-  if (S.disp.some(d => !zero(d)) && !LS.get('swhint', 0)) h += `<div class="swh"><span>${LS.get('swipe', 'sx') === 'sx' ? '← Scorri a sinistra per togliere, a destra per aggiungere' : 'Scorri a destra per togliere, a sinistra per aggiungere →'}</span><button class="x" data-act="swhx" aria-label="Ho capito">×</button></div>`;
-  const ckl = !q && S.disp.length ? checkList() : []; if (ckl.length) h += `<button class="alert ckal" data-act="report"><b>${ckl.length === 1 ? '1 cosa da verificare' : ckl.length + ' cose da verificare'}</b> ${esc(listTxt(ckl.map(c => c.d.name)))}: ci sono ancora? <small>Tocca per controllare</small></button>`;
-  if (mig.length && !q) h += `<div class="alert mig"><b>Da contare per livello?</b> ${mig.slice(0, 4).map(d => esc(d.name)).join(', ')}${mig.length > 4 ? '…' : ''} si usano poco alla volta: invece della quantità basta segnare se sono piene, a metà o quasi finite.<span class="migb"><button class="sm" data-act="migno">No grazie</button><button class="sm on" data-act="migok">Sì, converti</button></span></div>`;
+  if (!q && S.disp.length) {
+    const [a, b] = weekRange(0); const inW = x => x.date >= a && x.date <= b; const sp = S.spese.filter(inW).reduce((s, x) => s + (x.total || 0), 0); const M = S.mov.filter(inW);
+    const nin = new Set(M.filter(x => x.k === 'in').map(x => norm(x.n))).size, nout = new Set(M.filter(x => x.k === 'out').map(x => norm(x.n))).size; const ckl = checkList();
+    h += `<button class="wks" data-act="report"><span class="wk1"><small>Questa settimana</small><b>${eur(sp)}</b></span><span class="wk2"><span class="in">+${nin}</span><small>entrate</small></span><span class="wk2"><span class="out">−${nout}</span><small>uscite</small></span>${ckl.length ? `<span class="wk2"><span class="chk">${ckl.length}</span><small>da verificare</small></span>` : ''}<svg class="wkc" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>`
+  }
+  if (S.disp.some(d => !zero(d)) && !LS.get('swhint', 0)) h += `<div class="swh"><span>${rmL ? '← Scorri a sinistra per togliere, a destra per aggiungere' : 'Scorri a destra per togliere, a sinistra per aggiungere →'}</span><button class="x" data-act="swhx" aria-label="Ho capito">×</button></div>`;
+  if (mig.length && !q) h += `<div class="alert mig"><b>Da contare per livello?</b> ${mig.slice(0, 4).map(d => esc(nice(d.name))).join(', ')}${mig.length > 4 ? '…' : ''} si usano poco alla volta: invece della quantità basta segnare se sono piene, a metà o quasi finite.<span class="migb"><button class="sm" data-act="migno">No grazie</button><button class="sm on" data-act="migok">Sì, converti</button></span></div>`;
   if (!S.disp.length) h = `<div class="emptyc"><b>La dispensa è vuota</b><p>Tocca + per aggiungere: fotografa un prodotto o lo scontrino, oppure scrivi tutto in una volta.</p><button class="bp" data-act="dplus">Aggiungi</button></div>`;
-  else if (!all.length) h = `<div class="emptyc">${q ? 'Nessun risultato.' : 'Qui non c\'è niente.'}</div>`;
+  else if (!all.length) h += `<div class="emptyc">${q ? 'Nessun risultato.' : 'Qui non c\'è niente.'}</div>`;
   else {
-    const soonIds = new Set(soon.map(d => d.id));
-    if (soon.length) h += sec('scad', 'In scadenza', soon.length, soon.map(d => row(d, true)).join(''), 'warn');
-    h += CATS.map(([k, l]) => [k, l, live.filter(d => !soonIds.has(d.id) && catOf(d) === k).sort(by)]).filter(x => x[2].length).map(([k, l, L]) => sec(k, l, L.length, L.map(d => row(d, false)).join(''))).join('');
-    if (fin.length) h += sec('fin', 'Finiti', fin.length, fin.map(d => `<div class="ri fin"><button class="rn" data-act="dedit" data-id="${d.id}"><b>${esc(d.name)}</b></button><button class="sm" data-act="d2spesa" data-id="${d.id}">In spesa</button><button class="x" data-act="ddel" data-id="${d.id}" aria-label="Togli ${esc(d.name)}">×</button></div>`).join(''));
+    if (soon.length && !q) h += `<section class="soon"><h3>Da consumare presto <small>${soon.length}</small></h3><div class="soonr">${soon.map(d => { const n = daysTo(d.scad); return `<button class="sc2${n < 0 ? ' bad' : n <= 1 ? ' warn' : ''}" data-act="dedit" data-id="${d.id}">${icoH(d, ' big')}<b>${esc(nice(d.name))}</b><small>${cap(scadLbl(d))}</small></button>` }).join('')}</div></section>`;
+    h += CATS.map(([k, l]) => [k, l, live.filter(d => catOf(d) === k).sort(by)]).filter(x => x[2].length).map(([k, l, L]) => sec(k, l, L.length, L.map(row).join(''))).join('');
+    if (fin.length) h += sec('fin', 'Finiti', fin.length, fin.map(d => `<div class="ri fin">${icoH(d, ' off')}<button class="rn" data-act="dedit" data-id="${d.id}"><b>${esc(nice(d.name))}</b></button><button class="sm" data-act="d2spesa" data-id="${d.id}">In spesa</button><button class="x" data-act="ddel" data-id="${d.id}" aria-label="Togli ${esc(d.name)}">×</button></div>`).join(''));
   }
   $('#dlist').innerHTML = h
 }
@@ -813,7 +843,7 @@ function renderRic() {
 const AISLE = ['verdura', 'frutta', 'carbo', 'proteine', 'latticini', 'condimenti', 'dolci', 'bevande', 'altro'];
 function renderSpesa() {
   const open = S.spesa.filter(x => !x.done), done = S.spesa.filter(x => x.done);
-  const row = x => `<li class="sp${x.done ? ' done' : ''}"><label><input type="checkbox" data-sp="${x.id}" ${x.done ? 'checked' : ''}><span><b>${esc(x.name)}</b> <span class="q">${fmtQ(x.qty, x.unit)}</span>${x.from ? `<small>per ${esc(x.from)}</small>` : ''}</span></label><button class="x" data-act="spdel" data-id="${x.id}" aria-label="Togli ${esc(x.name)}">×</button></li>`;
+  const row = x => `<li class="sp${x.done ? ' done' : ''}"><label><input type="checkbox" data-sp="${x.id}" ${x.done ? 'checked' : ''}>${icoH(x, ' sm')}<span><b>${esc(nice(x.name))}</b> <span class="q">${fmtQ(x.qty, x.unit)}</span>${x.from ? `<small>per ${esc(x.from)}</small>` : ''}</span></label><button class="x" data-act="spdel" data-id="${x.id}" aria-label="Togli ${esc(x.name)}">×</button></li>`;
   // proposte: finiti in dispensa + cose che comprate spesso
   const inList = n => S.spesa.some(x => !x.done && same(x.name, n));
   const fin = S.disp.filter(d => zero(d) && !d.avanzo && !inList(d.name)).map(d => ({ name: d.name, unit: spesaUnit(d.name), why: 'finito' }));

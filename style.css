@@ -580,3 +580,51 @@ h3 .cnt{color:var(--mut);font-weight:700;margin-left:4px}
 .ubar::before{content:"";position:absolute;inset:18px 0 0;background:var(--bg);z-index:-1}
 #dlist .upn input{width:78px;min-height:38px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-align:center;font-weight:800;font-size:17px;padding:0 4px}
 #dlist .upn{background:var(--card)}
+/* ===== Dispensa: ridisegno (tessere per luogo, icone, da consumare presto) ===== */
+.pill{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px 0 11px;border-radius:99px;border:1px solid color-mix(in srgb,var(--tom) 55%,transparent);background:color-mix(in srgb,var(--tom) 10%,transparent);color:var(--tomt);font-weight:800;font-size:14px;flex:none}
+.pill svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.lgt{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0 14px}
+.lt{position:relative;display:grid;justify-items:start;gap:1px;padding:10px 10px 9px;border-radius:16px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-align:left;min-height:84px}
+.lt .lti{width:22px;height:22px;color:var(--mut);margin-bottom:4px}
+.lt .lti svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.lt b{font:800 22px/1 Sora,sans-serif;font-variant-numeric:tabular-nums}
+.lt small{font-size:12px;font-weight:700;color:var(--mut)}
+.lt.on{border-color:var(--tom);background:color-mix(in srgb,var(--tom) 12%,var(--card))}
+.lt.on .lti{color:var(--tom)}
+.ltx{position:absolute;top:8px;right:8px;min-width:20px;height:20px;border-radius:99px;background:var(--tom);color:var(--ontom);font:800 11px/20px "Nunito Sans",sans-serif;text-align:center;font-style:normal;padding:0 5px}
+.wks{display:flex;align-items:center;gap:14px;width:100%;border:1px solid var(--line);background:var(--card);border-radius:16px;padding:12px 12px 12px 14px;margin:0 0 14px;color:var(--ink);text-align:left}
+.wks .wk1{flex:1;display:grid}
+.wks small{color:var(--mut);font-size:12px;font-weight:700}
+.wks .wk1 b{font:800 20px/1.15 Sora,sans-serif;font-variant-numeric:tabular-nums}
+.wks .wk2{display:grid;justify-items:center;text-align:center}
+.wks .wk2 span{font:800 16px/1.1 Sora,sans-serif;font-variant-numeric:tabular-nums}
+.wks .in{color:var(--ok)}.wks .out{color:var(--tomt)}.wks .chk{color:var(--warn)}
+.wks .wkc{width:16px;height:16px;fill:none;stroke:var(--mut);stroke-width:2;flex:none}
+.pico{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-size:21px;line-height:1;flex:none;background:hsl(var(--h) 45% 50% / .14)}
+.pico.big{width:46px;height:46px;font-size:25px;border-radius:14px}
+.pico.off{filter:grayscale(1);opacity:.5;width:34px;height:34px;font-size:17px}
+.drw .rb{gap:12px;padding:8px 16px 8px 12px}
+.drw .rn small{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.drw .dot{opacity:.5}
+.sc{display:inline-flex;align-items:center;gap:5px;font-weight:700}
+.sc i{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+.sc.ok{color:var(--mut)}.sc.warn{color:var(--warn)}.sc.bad{color:var(--bad)}
+.soon{margin:0 0 14px}
+.soon h3,.grp h3{font:800 12px/1 "Nunito Sans",sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+.soon h3{margin:0 4px 8px}
+.soon h3 small,.grp h3 small{font-weight:700;opacity:.8;margin-left:2px}
+.soonr{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0;padding:0 0 2px;scroll-snap-type:x mandatory}
+.soonr::-webkit-scrollbar{display:none}
+.sc2{flex:0 0 118px;scroll-snap-align:start;display:grid;justify-items:start;gap:3px;padding:10px;border-radius:16px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-align:left}
+.sc2 b{font-size:14px;font-weight:800;line-height:1.2;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.sc2 small{font-size:12px;font-weight:800;color:var(--warn)}
+.sc2.warn{border-color:color-mix(in srgb,var(--warn) 45%,var(--line))}
+.sc2.bad{border-color:color-mix(in srgb,var(--bad) 50%,var(--line))}.sc2.bad small{color:var(--bad)}
+.grp h3{margin:0 4px 8px}
+.grp .card{border:1px solid var(--line);box-shadow:none}
+.ri.fin{gap:12px;padding-left:12px}
+.ri.fin .rn b{color:var(--mut);font-weight:700}
+.pico.sm{width:34px;height:34px;font-size:18px;border-radius:10px}
+li.sp label{align-items:center}
+li.sp.done .pico{filter:grayscale(1);opacity:.45}
+.urw .swf{gap:12px;padding-left:12px}
