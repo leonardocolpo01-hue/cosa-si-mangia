@@ -1365,6 +1365,15 @@ let tt; function toast(t, undo, extra) {
   if (extra) el.querySelector('#tex').onclick = () => { el.classList.remove('show'); extra.fn() };
   el.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => el.classList.remove('show'), extra ? 9000 : undo ? 6500 : 2800)
 }
+// il messaggio in basso si toglie scorrendolo di lato o verso il basso
+(() => { const el = $('#toast'); let st = null;
+  const set = (x, y) => { el.style.transition = 'none'; el.style.transform = `translate(calc(-50% + ${x}px), ${Math.max(0, y)}px)`; el.style.opacity = String(Math.max(.15, 1 - Math.max(Math.abs(x) / 220, y / 120))) };
+  const back = () => { el.style.transition = ''; el.style.transform = ''; el.style.opacity = '' };
+  el.addEventListener('pointerdown', e => { if (!el.classList.contains('show') || e.target.closest('button')) return; st = { x: e.clientX, y: e.clientY, mv: false, id: e.pointerId } });
+  el.addEventListener('pointermove', e => { if (!st || e.pointerId !== st.id) return; const dx = e.clientX - st.x, dy = e.clientY - st.y; if (!st.mv) { if (Math.hypot(dx, dy) < 8) return; st.mv = true; try { el.setPointerCapture(e.pointerId) } catch (er) { } } st.dx = dx; st.dy = dy; set(dx, dy) });
+  const up = e => { if (!st || e.pointerId !== st.id) return; const s = st; st = null; if (!s.mv) return;
+    if (Math.abs(s.dx) > 70 || s.dy > 40) { clearTimeout(tt); el.style.transition = 'transform .18s ease, opacity .18s ease'; el.style.transform = Math.abs(s.dx) > 70 ? `translate(calc(-50% + ${s.dx > 0 ? 400 : -400}px), 0)` : 'translate(-50%, 120px)'; el.style.opacity = '0'; setTimeout(() => { el.classList.remove('show'); back() }, 190) } else back() };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up) })();
 // elimina con possibilità di ripensarci
 function delU(c, id, what) { const old = S[KEY[c]].find(x => x.id === id); if (!old) return; S.lastMov = null; del(c, id); const lm = S.lastMov; const { id: _i, ...data } = old; toast(`${what || old.name || 'Elemento'}: eliminato`, () => { if (c === 'dispensa') undoDisp([old], [lm]); else save(c, id, data) }) }
 function go(t) { if (!TABS.includes(t)) t = 'settimana'; if (t === S.tab) { window.scrollTo({ top: 0, behavior: 'smooth' }); return } S.tab = t; history.pushState(null, '', '#' + t); render(); window.scrollTo(0, 0) }
