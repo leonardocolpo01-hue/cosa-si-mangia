@@ -47,7 +47,7 @@ function guessCat(name) {
 }
 const catOf = d => CAT_L[d.cat] ? d.cat : guessCat(d.name);
 
-const S = { prof: {}, piatti: {}, gusti: {}, rview: 'ricette', members: null, pres: {}, menu: {}, disp: [], ric: [], libro: [], spesa: [], week: 0, me: LS.get('me', null), tab: TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'settimana', luogo: 'tutto', stats: {}, abit: {}, rico: {}, spese: [], sel: null, fold: LS.get('fold', []), q: '', rq: '', onlyCan: false, note: '', phase: 'start', err: '', cfg: null, fam: '', asked: false };
+const S = { mov: [], prof: {}, piatti: {}, gusti: {}, rview: 'ricette', members: null, pres: {}, menu: {}, disp: [], ric: [], libro: [], spesa: [], week: 0, me: LS.get('me', null), tab: TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'settimana', luogo: 'tutto', stats: {}, abit: {}, rico: {}, spese: [], sel: null, fold: LS.get('fold', []), q: '', rq: '', onlyCan: false, note: '', phase: 'start', err: '', cfg: null, fam: '', asked: false };
 let F = null; // { fs, db, fam }
 let FBX = null; // { app, fs, db, authMod, auth }
 
@@ -122,7 +122,8 @@ const isLv = d => d && d.track === 'livello';
 const lvBar = d => { const n = d.lvl === 'poco' ? 1 : d.lvl === 'meta' ? 2 : 3; return `<span class="lv l${n}" aria-label="${LEVELS.find(x => x[0] === (d.lvl || 'pieno'))[1]}"><i></i><i></i><i></i></span>` };
 const lvText = d => { const q = typeof d.qty === 'number' ? d.qty : 1; const u = d.unit || 'conf'; const l = d.lvl === 'poco' ? 'quasi finita' : d.lvl === 'meta' ? 'a metà' : ''; if (!isPack(u)) return `${fmtQ(q, u)}${l ? ', ' + l : ''}`; return q > 1 ? `${numFmt.format(q)} ${uLabel(u, q)}${l ? ', uno ' + l.replace('finita', 'finito') : ''}` : l ? cap(l) : 'Piena' };
 const lvQty = d => { const q = typeof d.qty === 'number' ? d.qty : 1; const u = d.unit || 'conf'; return isPack(u) ? (q > 1 || u !== 'conf' ? ` ${numFmt.format(q)} ${uLabel(u, q)}` : '') : ' ' + fmtQ(q, u) };
-function setLevel(d, lvl, quiet) {
+function setLevel(d, lvl, quiet) { return withHow(S.how && S.how !== 'usato' ? S.how : lvl === 'finito' ? 'finito' : 'usato', () => setLevel0(d, lvl, quiet)) }
+function setLevel0(d, lvl, quiet) {
   d = S.disp.find(x => x.id === d.id) || d; const q = typeof d.qty === 'number' ? d.qty : 1; const pk = isPack(d.unit), spare = pk && q > 1;
   logA(`ha segnato ${d.name}: ${lvl === 'finito' ? (spare ? 'confezione finita, aperta la successiva' : 'finito') : lvl === 'poco' ? 'quasi finito' : lvl === 'meta' ? 'a metà' : 'pieno'}`);
   if (lvl === 'finito') {
@@ -187,7 +188,8 @@ function suggestFor(text, chosen) {
   return S.disp.filter(d => { if (zero(d) || chosen.includes(d.id)) return false; const ws = norm(d.name).split(' ').filter(w => w.length >= 2 && !STOPW.includes(w)); return ws.length && ws.every(w => w.length >= 4 ? toks.some(t => stem(t) === stem(w)) : toks.includes(w)) }).slice(0, 5)
 }
 function consume(d, q, u) { if (!d || typeof d.qty !== 'number' || q == null || u === 'qb') return null; const used = conv(d.name, q, u || d.unit, d.unit); return used == null ? null : round(Math.max(0, d.qty - used)) }
-function cookMeal(k, mk) {
+function cookMeal(k, mk) { return withHow('cucinato', () => cookMeal0(k, mk)) }
+function cookMeal0(k, mk) {
   const v = mealVal(k, mk); const items = v.items || []; const n = heads(k, mk) || 1; const noconv = [];
   const groups = {}; items.forEach(it => { if (it.alt) { const c = it.course || ''; (groups[c] = groups[c] || []).push(it) } });
   const skipped = Object.values(groups).filter(g => !g.some(x => (x.picks || []).length)).length;
@@ -268,8 +270,8 @@ function werr(e) { console.warn(e); if (e && e.code === 'resource-exhausted') to
 function dberr(e) { console.warn(e); S.note = fbMsg(e); render() }
 
 /* ---------- writes ---------- */
-const KEY = { dispensa: 'disp', ricette: 'ric', spesa: 'spesa', spese: 'spese', libro: 'libro' };
-function save(c, id, data) { const arr = S[KEY[c]]; id = id || rid(); const v = { ...data }; delete v.id; const i = arr.findIndex(x => x.id === id); if (i >= 0) arr[i] = { id, ...v }; else arr.push({ id, ...v }); render(); if (F) F.fs.setDoc(dref(c, id), v).catch(werr); return id }
+const KEY = { dispensa: 'disp', ricette: 'ric', spesa: 'spesa', spese: 'spese', libro: 'libro', movimenti: 'mov' };
+function save(c, id, data) { const arr = S[KEY[c]]; id = id || rid(); const v = { ...data }; delete v.id; const i = arr.findIndex(x => x.id === id); if (c === 'dispensa') movTrack(i >= 0 ? arr[i] : null, v); if (i >= 0) arr[i] = { id, ...v }; else arr.push({ id, ...v }); render(); if (F) F.fs.setDoc(dref(c, id), v).catch(werr); return id }
 function saveMany(c, list) {
   const arr = S[KEY[c]]; const items = list.map(data => { const id = data.id || rid(); const v = { ...data }; delete v.id; const i = arr.findIndex(x => x.id === id); if (i >= 0) arr[i] = { id, ...v }; else arr.push({ id, ...v }); return [id, v] }); render();
   if (F) { if (F.fs.writeBatch) { for (let i = 0; i < items.length; i += 400) { const b = F.fs.writeBatch(F.db); items.slice(i, i + 400).forEach(([id, v]) => b.set(dref(c, id), v)); b.commit().catch(werr) } } else items.forEach(([id, v]) => F.fs.setDoc(dref(c, id), v).catch(werr)) }
@@ -297,7 +299,7 @@ function libroClear(fonte) {
     m.querySelector('#lcgo').onclick = () => { const old = L.map(r => ({ ...r })); delMany('libro', L.map(r => r.id)); close(); logA(fonte ? `ha tolto dal Libro mastro le ricette di ${fonte}` : 'ha svuotato il Libro mastro'); toast(`${L.length} ricette tolte`, () => saveMany('libro', old)); if (S.rf) S.rf.fonte = '' };
   })
 }
-function del(c, id) { S[KEY[c]] = S[KEY[c]].filter(x => x.id !== id); render(); if (F) F.fs.deleteDoc(dref(c, id)).catch(werr) }
+function del(c, id) { if (c === 'dispensa' && !S.noMov) { const o = S.disp.find(x => x.id === id); if (o && !zero(o)) logMov({ k: 'out', n: o.name, q: qOf(o), u: o.unit || 'pz', cat: catOf(o), how: S.how || 'tolto' }) } S[KEY[c]] = S[KEY[c]].filter(x => x.id !== id); render(); if (F) F.fs.deleteDoc(dref(c, id)).catch(werr) }
 function setPres(date, mid, patch) { const k = date + '_' + mid; S.pres[k] = { ...(S.pres[k] || {}), ...patch, date, mid }; render(); if (F) F.fs.setDoc(dref('presenze', k), { ...patch, date, mid }, { merge: true }).catch(werr) }
 function setMenu(k, mk, val) {
   const cur = { ...(S.menu[k] || {}), date: k }; let pkm = null;
@@ -322,7 +324,7 @@ function speseModal(mo) {
   <p class="bigtot">${eur(tot)}</p><p class="sub" style="text-align:center">${L.length} ${L.length === 1 ? 'scontrino' : 'scontrini'}${prevTot ? ` · il mese prima ${eur(prevTot)}` : ''}</p>
   ${rows.length ? `<h3>Per reparto</h3><div class="bars">${rows.map(([c, v]) => `<div class="br"><span>${c === '_' ? 'Non dettagliato' : CAT_L[c] || 'Altro'}</span><span class="bt"><i style="width:${Math.max(3, Math.round(v / max * 100))}%"></i></span><b>${eur(v)}</b></div>`).join('')}</div>` : ''}
   <h3>Scontrini</h3>${L.length ? `<div class="card">${L.map(x => `<div class="ri"><span class="rn"><b>${esc(x.shop || 'Spesa')}</b><small>${esc(dayFmt.format(dt(x.date)))}${(x.items || []).length ? ' · ' + x.items.length + ' prodotti' : ''}</small></span><span class="rq">${eur(x.total)}</span><button class="x" data-sdel="${x.id}" aria-label="Elimina">×</button></div>`).join('')}</div>` : '<p class="sub">Nessuno scontrino questo mese.</p>'}
-  <h3>Aggiungi a mano</h3><form id="sf" class="row"><input name="t" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Importo €" required><input name="s" placeholder="Negozio" autocomplete="off"><button class="bp">Aggiungi</button></form>`, m => {
+  <p class="sub"><button class="lnk" data-act="report">Resoconto della settimana: cosa è entrato e cosa è uscito</button></p><h3>Aggiungi a mano</h3><form id="sf" class="row"><input name="t" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Importo €" required><input name="s" placeholder="Negozio" autocomplete="off"><button class="bp">Aggiungi</button></form>`, m => {
     m.querySelectorAll('[data-mo]').forEach(b => b.onclick = () => speseModal(b.dataset.mo));
     m.querySelectorAll('[data-sdel]').forEach(b => { let armed = false; b.onclick = () => { if (!armed) { armed = true; b.textContent = '?'; return } del('spese', b.dataset.sdel); speseModal(mo) } });
     m.querySelector('#sf').onsubmit = e => { e.preventDefault(); const t = parseFloat(E(e.target, 't').value); if (!(t > 0)) return; const sh = E(e.target, 's').value.trim(); const dte = mo === today().slice(0, 7) ? today() : mo + '-01'; save('spese', null, { date: dte, month: mo, total: round(t), shop: sh, items: [], by: S.me || '' }); logA(`ha registrato una spesa di ${eur(t)}${sh ? ' da ' + sh : ''}`); speseModal(mo) }
@@ -372,6 +374,195 @@ function mergeDisp(x) {
   const cands = S.disp.filter(d => !isLv(d) && same(d.name, x.name) && (!x.luogo || d.luogo === x.luogo));
   for (const ex of cands) { const add = conv(x.name, f.qty, f.unit, ex.unit || 'pz'); if (add == null) continue; const qty = ex.qty == null ? f.qty : round(Math.max(0, ex.qty) + add); save('dispensa', ex.id, { ...ex, qty, scad: x.scad || (zero(ex) ? '' : ex.scad) || '', scadStima: x.scad ? !!x.scadStima : !!ex.scadStima }); return }
   save('dispensa', null, { name: x.name, qty: f.qty ?? null, unit: f.unit, luogo: x.luogo || guessLuogo(x.name), cat: CAT_L[x.cat] ? x.cat : guessCat(x.name), scad: x.scad || '', scadStima: !!x.scadStima }); askProf(x.name)
+}
+
+/* ---------- movimenti: cosa entra e cosa esce dalla dispensa ---------- */
+const HOW_L = { spesa: 'dalla spesa', scontrino: 'dallo scontrino', aggiunto: 'aggiunto', cucinato: 'cucinato', usato: 'usato', finito: 'finito', tolto: 'tolto', corretto: 'corretto a mano' };
+function withHow(h, fn) { const o = S.how; S.how = h; try { return fn() } finally { S.how = o } }
+function logMov(m) { const id = rid(); const v = { date: today(), ts: Date.now(), w: S.me || '', ...m }; S.mov.push({ id, ...v }); S.lastMov = id; if (S.movRec) S.movRec.push(id); if (F) F.fs.setDoc(dref('movimenti', id), v).catch(() => { }); return id }
+function movDel(ids) { ids = [].concat(ids || []).filter(Boolean); if (!ids.length) return; S.mov = S.mov.filter(x => !ids.includes(x.id)); if (F) ids.forEach(id => F.fs.deleteDoc(dref('movimenti', id)).catch(() => { })) }
+const qOf = d => !d ? 0 : typeof d.qty === 'number' ? Math.max(0, d.qty) : null; // null = c'è, quantità non nota
+// ogni volta che la dispensa cambia: segno la data e, se è entrato o uscito qualcosa, il movimento
+function movTrack(old, v) {
+  const oq = qOf(old), nq = qOf(v); const oLive = old && !zero(old), nLive = !zero(v);
+  if (!old || oq !== nq || (old.lvl || '') !== (v.lvl || '') || old.unit !== v.unit) v.upd = today();
+  if (S.noMov) return;
+  const u = v.unit || 'pz'; let k = null, q = null;
+  if (!oLive && nLive) { k = 'in'; q = nq } else if (oLive && !nLive) { k = 'out'; q = oq; if (q != null && old.unit !== v.unit) { const c = conv(v.name, oq, old.unit, u); q = c } }
+  else if (oLive && nLive && oq != null && nq != null) { const was = old.unit === u ? oq : conv(v.name, oq, old.unit, u); if (was == null) return; const dlt = round(nq - was); if (Math.abs(dlt) < 1e-9) return; k = dlt > 0 ? 'in' : 'out'; q = Math.abs(dlt) }
+  if (!k) return;
+  logMov({ k, n: v.name, q: q == null ? null : round(q), u, cat: CAT_L[v.cat] ? v.cat : guessCat(v.name), how: S.how || (k === 'in' ? 'aggiunto' : 'usato') })
+}
+// annulla un cambio della dispensa senza lasciare tracce nel resoconto
+function undoDisp(olds, movs) { S.noMov = true; try { olds.forEach(o => { if (!o) return; const { id, ...d } = o; save('dispensa', id, d) }) } finally { S.noMov = false } movDel(movs) }
+
+/* ---------- "−" veloce su ogni riga della dispensa ---------- */
+const LV_NEXT = { pieno: 'meta', meta: 'poco', poco: 'finito' };
+function useStep(d) { const u = d.unit || 'pz'; if (u === 'g' || u === 'ml') { const p = prof(d.name); const per = p.per && (p.use === u) ? p.per : null; return per && per >= 20 ? per : 100 } if (u === 'kg' || u === 'l') return .1; return 1 }
+function quickMinus(id) {
+  const d = S.disp.find(x => x.id === id); if (!d) return; S.movRec = []; const old = { ...d };
+  try {
+    if (isLv(d)) { withHow('usato', () => setLevel(d, LV_NEXT[d.lvl || 'pieno'] || 'finito', true)); const nd = S.disp.find(x => x.id === id) || {}; toast(`${d.name}: ${zero(nd) ? 'finito, messo in spesa' : nd.qty < old.qty ? 'aperta una nuova confezione' : nd.lvl === 'poco' ? 'quasi finito' : 'a metà'}`, undoFn([old], S.movRec)); return }
+    if (d.qty == null || d.unit === 'qb') { withHow('finito', () => save('dispensa', d.id, { ...d, qty: 0 })); addToSpesa([{ name: d.name, qty: null, unit: spesaUnit(d.name) }]); toast(`${d.name} finito, messo in spesa`, undoFn([old], S.movRec)); return }
+    const st = useStep(d); const nq = round(Math.max(0, d.qty - st)); withHow(nq <= 0 ? 'finito' : 'usato', () => save('dispensa', d.id, { ...d, qty: nq }));
+    if (nq <= 0) { addToSpesa([{ name: d.name, qty: null, unit: spesaUnit(d.name) }]); toast(`${d.name} finito, messo in spesa`, undoFn([old], S.movRec)) }
+    else toast(`${d.name}: −${fmtQ(st, d.unit)}, ne restano ${fmtQ(nq, d.unit)}`, undoFn([old], S.movRec))
+  } finally { S.movRec = null }
+}
+function undoFn(olds, movs) { const m = movs.slice(); return () => { undoDisp(olds, m); toast('Annullato') } }
+
+/* ---------- "Ho usato / Ho cucinato" ---------- */
+function useModal(pre) {
+  let mode = 'usato', rows = [], miss = [], ricSel = null, porz = Math.max(1, heads(today(), curMeal()) || 4);
+  const live = () => S.disp.filter(d => !zero(d));
+  const defRow = d => {
+    if (isLv(d)) return { id: d.id, lv: LV_NEXT[d.lvl || 'pieno'] || 'finito' };
+    if (d.qty == null || d.unit === 'qb') return { id: d.id, all: true };
+    const p = prof(d.name); let u = p.use && p.use !== 'pz' && conv(d.name, 1, p.use, d.unit) != null ? p.use : d.unit || 'pz';
+    let q = p.per && u === p.use ? p.per : (u === 'g' || u === 'ml' ? 100 : u === 'kg' || u === 'l' ? .1 : 1);
+    const c = conv(d.name, q, u, d.unit); if (c != null && c >= d.qty) return { id: d.id, q: d.qty, u: d.unit, all: true };
+    return { id: d.id, q: round(q), u }
+  };
+  const addRow = r => { const i = rows.findIndex(x => x.id === r.id); if (i >= 0) rows[i] = { ...rows[i], ...r }; else rows.push(r) };
+  const curMealRics = () => { const k = today(); const out = []; MEALS.forEach(([mk, ml]) => mealItems(k, mk).forEach(it => { const r = it.rid && (S.ric.find(x => x.id === it.rid) || S.libro.find(x => x.id === it.rid)); if (r && !out.some(o => o.r.id === r.id)) out.push({ r, ml }) })); return out };
+  const fillFromRic = () => {
+    rows = []; miss = []; if (!ricSel) return; const f = porz / (+ricSel.porz || 4);
+    (ricSel.ingr || []).forEach(i => { if (STAPLES.includes(norm(i.n))) return; const d = haveItem(i.n); if (!d) { miss.push(i.n); return }
+      if (isLv(d)) { addRow({ id: d.id, lv: d.lvl === 'pieno' || !d.lvl ? 'meta' : LV_NEXT[d.lvl] || 'finito' }); return }
+      if (i.q == null || i.u === 'qb' || d.qty == null) { addRow(defRow(d)); return }
+      const q = round(i.q * f), u = i.u || 'pz'; const c = conv(d.name, q, u, d.unit); if (c == null) { addRow(defRow(d)); return }
+      addRow(c >= d.qty ? { id: d.id, q: d.qty, u: d.unit, all: true } : { id: d.id, q, u }) })
+  };
+  const rowH = (r, i) => { const d = S.disp.find(x => x.id === r.id); if (!d) return '';
+    const have = isLv(d) ? lvText(d) : d.qty == null ? 'quantità non segnata' : fmtQ(d.qty, d.unit);
+    const ctl = isLv(d) ? `<div class="segc">${[...LEVELS.slice(1), ['finito', 'Finita']].map(([k, l]) => `<button type="button" data-ulv="${k}" class="${r.lv === k ? 'on' : ''}">${k === 'meta' ? 'Resta metà' : k === 'poco' ? 'Resta poco' : 'Finita'}</button>`).join('')}</div>`
+      : `<div class="urow2">${d.qty == null || d.unit === 'qb' ? '' : `<div class="stepper sm2"><button type="button" class="ib" data-us="-1" aria-label="Meno">−</button><input type="number" step="any" min="0" inputmode="decimal" value="${r.all ? '' : r.q ?? ''}" placeholder="${r.all ? 'tutto' : ''}" data-uq aria-label="Quantità usata"${r.all ? ' disabled' : ''}><button type="button" class="ib" data-us="1" aria-label="Più">+</button><span class="uu">${esc(uLabel(r.u || d.unit, r.q))}</span></div>`}<label class="ufin"><input type="checkbox" data-uall${r.all ? ' checked' : ''}><span>${d.qty == null || d.unit === 'qb' ? 'È finito' : 'Tutto, è finito'}</span></label></div>`;
+    return `<div class="urow" data-i="${i}"><div class="urh"><b>${esc(d.name)}</b><small>in casa: ${esc(have)}</small><button type="button" class="x" data-urm aria-label="Togli dalla lista">×</button></div>${ctl}</div>` };
+  modal(`<h2>Cosa hai usato?</h2><p class="sub">Scrivi o detta quello che hai usato, oppure toccalo qui sotto. Controlla le quantità e conferma: la dispensa si aggiorna da sola.</p>
+  <div class="segc" id="umode"><button type="button" data-um="usato" class="on">Ho usato delle cose</button><button type="button" data-um="ricetta">Ho cucinato una ricetta</button></div>
+  <div id="u1"><form id="uf" class="uin"><input id="uin" placeholder="Es. 200 g pasta, 2 uova" autocomplete="off">${micHtml()}<button class="bp">Trova</button></form>
+  <input id="usr" class="srch" type="search" placeholder="Oppure cerca e tocca…" autocomplete="off"><div id="uch" class="uchips"></div></div>
+  <div id="u2" hidden><input id="urq" class="srch" type="search" placeholder="Cerca la ricetta…" autocomplete="off"><div id="ural"></div>
+  <div class="row uporz" id="uporz" hidden><span>Per quante persone</span><div class="stepper sm2"><button type="button" class="ib" id="upm" aria-label="Meno">−</button><input id="upn" type="number" min="1" value="${porz}" inputmode="numeric" aria-label="Persone"><button type="button" class="ib" id="upp" aria-label="Più">+</button></div></div></div>
+  <h3 id="uht" hidden>Da togliere</h3><div id="urows"></div><p class="sub" id="umiss" hidden></p>
+  <div class="acts"><button type="button" class="bg" data-act="close">Annulla</button><button type="button" class="bp" id="uok" disabled>Togli dalla dispensa</button></div>`, m => {
+    const $m = s => m.querySelector(s);
+    const draw = () => {
+      $m('#urows').innerHTML = rows.map(rowH).join(''); $m('#uht').hidden = !rows.length;
+      $m('#umiss').hidden = !miss.length; $m('#umiss').textContent = miss.length ? (mode === 'ricetta' ? 'Non risultano in casa: ' : 'Non trovati in dispensa: ') + miss.join(', ') : '';
+      const ok = $m('#uok'); ok.disabled = !rows.length; ok.textContent = rows.length ? `Togli ${rows.length === 1 ? '1 cosa' : rows.length + ' cose'} dalla dispensa` : 'Togli dalla dispensa';
+      chips(); ral()
+    };
+    const chips = () => { if (mode !== 'usato') return; const q = norm($m('#usr').value); let L = live().filter(d => !rows.some(r => r.id === d.id));
+      L = q ? L.filter(d => norm(d.name).includes(q)) : L.sort((a, b) => (b.upd || '').localeCompare(a.upd || '') || a.name.localeCompare(b.name, 'it'));
+      $m('#uch').innerHTML = L.slice(0, q ? 30 : 18).map(d => `<button type="button" class="chip" data-uadd="${d.id}">${esc(d.name)}</button>`).join('') + (!q && L.length > 18 ? `<p class="hint">…e altre ${L.length - 18}: cercale qui sopra.</p>` : '') };
+    const ral = () => { if (mode !== 'ricetta') return; const q = norm($m('#urq').value); let h = '';
+      if (ricSel) h = `<div class="usel"><b>${esc(ricSel.name)}</b><button type="button" class="lnk" data-urc>Cambia</button></div>`;
+      else { const tm = curMealRics(); const all = [...S.ric, ...S.libro]; const L = q ? all.filter(r => norm(r.name).includes(q)).slice(0, 12) : [];
+        h = (!q && tm.length ? `<p class="hint">Nel menù di oggi:</p>` + tm.map(x => `<button type="button" class="ri ur" data-ur="${x.r.id}"><span class="rn"><b>${esc(x.r.name)}</b><small>${x.ml}</small></span></button>`).join('') : '')
+          + L.map(r => `<button type="button" class="ri ur" data-ur="${r.id}"><span class="rn"><b>${esc(r.name)}</b><small>${S.libro.includes(r) ? 'Libro mastro' : 'Le tue ricette'}</small></span></button>`).join('')
+          + (q && !L.length ? '<p class="sub">Nessuna ricetta con questo nome.</p>' : '') + (!q && !tm.length ? '<p class="hint">Scrivi il nome della ricetta che hai cucinato.</p>' : '') }
+      $m('#ural').innerHTML = h; $m('#uporz').hidden = !ricSel };
+    m.querySelector('#umode').onclick = e => { const b = e.target.closest('[data-um]'); if (!b || b.dataset.um === mode) return; mode = b.dataset.um; m.querySelectorAll('[data-um]').forEach(x => x.classList.toggle('on', x === b)); $m('#u1').hidden = mode !== 'usato'; $m('#u2').hidden = mode !== 'ricetta'; rows = []; miss = []; ricSel = null; draw() };
+    wireMic($m('#uf'), $m('#uin'));
+    $m('#uf').onsubmit = e => { e.preventDefault(); const L = parseMany($m('#uin').value); if (!L.length) return; const nm = [];
+      L.forEach(p => { const d = haveItem(p.n); if (!d) { nm.push(p.n); return } if (isLv(d)) { addRow(defRow(d)); return }
+        if (p.q == null || p.u === 'qb' || d.qty == null) { addRow(/tutt|finit/.test(norm(p.n)) ? { id: d.id, all: true } : defRow(d)); return }
+        const u = p.ux ? p.u : (d.unit === 'pz' || isPack(d.unit) ? d.unit : p.u || 'pz'); const c = conv(d.name, p.q, u, d.unit); if (c == null) { addRow(defRow(d)); return }
+        addRow(c >= d.qty ? { id: d.id, q: d.qty, u: d.unit, all: true } : { id: d.id, q: p.q, u }) });
+      miss = nm; $m('#uin').value = ''; draw() };
+    $m('#usr').oninput = chips; $m('#urq').oninput = ral;
+    m.querySelector('#uch').onclick = e => { const b = e.target.closest('[data-uadd]'); if (!b) return; const d = S.disp.find(x => x.id === b.dataset.uadd); if (d) { addRow(defRow(d)); $m('#usr').value = ''; draw() } };
+    m.querySelector('#ural').onclick = e => { if (e.target.closest('[data-urc]')) { ricSel = null; rows = []; miss = []; draw(); return } const b = e.target.closest('[data-ur]'); if (!b) return; ricSel = S.ric.find(x => x.id === b.dataset.ur) || S.libro.find(x => x.id === b.dataset.ur); porz = Math.max(1, heads(today(), curMeal()) || +(ricSel && ricSel.porz) || 4); $m('#upn').value = porz; fillFromRic(); draw() };
+    const setP = v => { porz = Math.max(1, Math.round(v) || 1); $m('#upn').value = porz; fillFromRic(); draw() };
+    $m('#upm').onclick = () => setP(porz - 1); $m('#upp').onclick = () => setP(porz + 1); $m('#upn').onchange = () => setP(+$m('#upn').value);
+    const box = $m('#urows');
+    box.addEventListener('click', e => { const el = e.target.closest('.urow'); if (!el) return; const r = rows[+el.dataset.i]; if (!r) return;
+      if (e.target.closest('[data-urm]')) { rows.splice(+el.dataset.i, 1); draw(); return }
+      const lv = e.target.closest('[data-ulv]'); if (lv) { r.lv = lv.dataset.ulv; draw(); return }
+      const st = e.target.closest('[data-us]'); if (st) { const d = S.disp.find(x => x.id === r.id); const u = r.u || d.unit; const s = u === 'g' || u === 'ml' ? 50 : u === 'kg' || u === 'l' ? .1 : 1; r.all = false; r.q = Math.max(0, round((r.q || 0) + (+st.dataset.us) * s)); const c = conv(d.name, r.q, u, d.unit); if (c != null && c >= d.qty) { r.all = true; r.q = d.qty; r.u = d.unit } draw() } });
+    box.addEventListener('change', e => { const el = e.target.closest('.urow'); if (!el) return; const r = rows[+el.dataset.i]; if (!r) return; const d = S.disp.find(x => x.id === r.id);
+      if (e.target.matches('[data-uall]')) { r.all = e.target.checked; if (!r.all && (r.q == null || r.q >= (d.qty || 0))) { const df = defRow({ ...d, qty: d.qty == null ? null : d.qty * 2 }); r.q = df.q; r.u = df.u } draw() }
+      else if (e.target.matches('[data-uq]')) { r.q = parseFloat(e.target.value) || 0 } });
+    $m('#uok').onclick = () => {
+      const olds = [], done = []; S.movRec = [];
+      try { withHow(mode === 'ricetta' ? 'cucinato' : 'usato', () => rows.forEach(r => { const d = S.disp.find(x => x.id === r.id); if (!d) return; olds.push({ ...d });
+        if (isLv(d)) { if (r.lv) { setLevel(d, r.lv, true); done.push(d.name) } return }
+        let nq; if (r.all) nq = 0; else { nq = consume(d, r.q, r.u); if (nq == null || !(r.q > 0)) return }
+        withHow(nq <= 0 ? (S.how === 'cucinato' ? 'cucinato' : 'finito') : S.how, () => save('dispensa', d.id, { ...d, qty: nq })); done.push(d.name);
+        if (nq <= 0) addToSpesa([{ name: d.name, qty: null, unit: spesaUnit(d.name) }], true) })) } finally { var movs = S.movRec; S.movRec = null }
+      if (!done.length) { toast('Niente da togliere: controlla le quantità'); return }
+      logA((mode === 'ricetta' && ricSel ? `ha cucinato ${ricSel.name} e tolto dalla dispensa: ` : 'ha usato: ') + listTxt(done));
+      close(); toast(`Dispensa aggiornata: ${listTxt(done)}`, undoFn(olds, movs))
+    };
+    if (pre) { const d = S.disp.find(x => x.id === pre); if (d) addRow(defRow(d)) }
+    draw(); if (!pre) setTimeout(() => { const i = $m('#uin'); if (i && matchMedia('(pointer:fine)').matches) i.focus() }, 50)
+  })
+}
+const curMeal = () => { const h = new Date().getHours(); return h < 11 ? 'c' : h < 16 ? 'p' : 's' };
+
+/* ---------- da verificare: cose che forse non ci sono più ---------- */
+const lastSeen = d => [d.chk, d.upd].filter(Boolean).sort().pop() || '';
+function checkList() {
+  const out = [];
+  S.disp.filter(d => !zero(d)).forEach(d => {
+    const ls = lastSeen(d); const age = ls ? -daysTo(ls) : null;
+    if (d.scad && daysTo(d.scad) < 0 && !(d.chk && d.chk >= d.scad)) { const n = -daysTo(d.scad); out.push({ d, w: 0, why: d.scadStima ? `forse scaduto (in casa da un po')` : `scaduto da ${n === 1 ? 'ieri' : n + ' giorni'}` }); return }
+    if (age == null) return;
+    const fresh = d.luogo === 'frigo' && !isLv(d);
+    if (fresh && age >= 7) out.push({ d, w: 1, why: `in frigo, non lo segni da ${age} giorni` });
+    else if (age >= 30) out.push({ d, w: 2, why: `non lo segni da ${age >= 60 ? Math.round(age / 30) + ' mesi' : 'un mese'}` })
+  });
+  return out.sort((a, b) => a.w - b.w || a.d.name.localeCompare(b.d.name, 'it'))
+}
+function stillThere(ids) { S.noMov = true; try { ids.forEach(id => { const d = S.disp.find(x => x.id === id); if (d) save('dispensa', d.id, { ...d, chk: today() }) }) } finally { S.noMov = false } }
+
+/* ---------- resoconto settimanale ---------- */
+function weekRange(w) { const d = new Date(); const dow = (d.getDay() + 6) % 7; d.setDate(d.getDate() - dow + w * 7); const a = ymd(d); d.setDate(d.getDate() + 6); return [a, ymd(d)] }
+function aggMov(L) {
+  const g = new Map();
+  L.forEach(x => { const key = norm(x.n) + '|' + (x.u || '') + '|' + (x.how || ''); const c = g.get(key) || { n: x.n, u: x.u, how: x.how, q: 0, unk: false, w: new Set() }; if (x.q == null) c.unk = true; else c.q = round(c.q + x.q); if (x.w) c.w.add(x.w); g.set(key, c) });
+  return [...g.values()].sort((a, b) => a.n.localeCompare(b.n, 'it'))
+}
+function reportModal(w = 0) {
+  const [a, b] = weekRange(w), [pa, pb] = weekRange(w - 1); const inW = x => x.date >= a && x.date <= b;
+  const fmtD = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short' });
+  const title = w === 0 ? 'Questa settimana' : w === -1 ? 'Settimana scorsa' : `${fmtD.format(dt(a))} – ${fmtD.format(dt(b))}`;
+  const M = S.mov.filter(inW); const ins = aggMov(M.filter(x => x.k === 'in')), outs = aggMov(M.filter(x => x.k === 'out'));
+  const sp = S.spese.filter(inW).sort((x, y) => (y.date || '').localeCompare(x.date || '')); const tot = sp.reduce((s, x) => s + (x.total || 0), 0);
+  const ptot = S.spese.filter(x => x.date >= pa && x.date <= pb).reduce((s, x) => s + (x.total || 0), 0);
+  const mo = b.slice(0, 7); const mtot = S.spese.filter(x => x.month === mo).reduce((s, x) => s + (x.total || 0), 0);
+  const prices = sp.flatMap(x => x.items || []).filter(i => i.price > 0).sort((x, y) => y.price - x.price);
+  const who = id => (members().find(m => m.id === id) || {}).name || '';
+  const line = c => `<div class="ri mv"><span class="rn"><b>${esc(c.n)}</b><small>${esc([HOW_L[c.how] || '', [...c.w].map(who).filter(Boolean).join(', ')].filter(Boolean).join(' · '))}</small></span><span class="rq">${c.q ? fmtQ(c.q, c.u) : ''}${c.unk ? (c.q ? ' +' : '') : ''}</span></div>`;
+  const chk = w === 0 ? checkList() : [];
+  const fin = S.disp.filter(zero); const live = S.disp.filter(d => !zero(d));
+  const oldest = S.mov.length ? S.mov.reduce((m, x) => x.date < m ? x.date : m, '9') : today();
+  modal(`<div class="mhead"><button class="ib" data-rw="${w - 1}" aria-label="Settimana prima"${b < oldest && w < 0 ? ' disabled' : ''}>‹</button><h2>${title}</h2><button class="ib" data-rw="${w + 1}" aria-label="Settimana dopo"${w >= 0 ? ' disabled' : ''}>›</button></div>
+  <p class="sub" style="text-align:center">${fmtD.format(dt(a))} – ${fmtD.format(dt(b))}</p>
+  <div class="tiles"><div class="tile"><b>${eur(tot)}</b><small>speso${ptot ? ` · prima ${eur(ptot)}` : ''}</small></div><div class="tile"><b>${ins.length}</b><small>${ins.length === 1 ? 'cosa entrata' : 'cose entrate'}</small></div><div class="tile"><b>${outs.length}</b><small>${outs.length === 1 ? 'cosa uscita' : 'cose uscite'}</small></div></div>
+  ${w === 0 ? `<p class="sub" style="text-align:center">Ora in casa ci sono <b>${live.length}</b> cose${fin.length ? `, <b>${fin.length}</b> ${fin.length === 1 ? 'finita' : 'finite'}` : ''}.</p>` : ''}
+  ${chk.length ? `<h3>Da verificare <small class="cnt">${chk.length}</small></h3><p class="hint">Forse sono già state mangiate o buttate. Un tocco e la dispensa torna giusta.</p><div class="card" id="chk">${chk.slice(0, 25).map(c => `<div class="ri ck" data-id="${c.d.id}"><button class="rn" data-act="dedit" data-id="${c.d.id}"><b>${esc(c.d.name)}</b><small>${esc(c.why)}${c.d.qty != null && !isLv(c.d) ? ' · ' + esc(fmtQ(c.d.qty, c.d.unit)) : ''}</small></button><button class="sm" data-ck="si">C'è</button><button class="sm on" data-ck="fin">Finito</button></div>`).join('')}</div>${chk.length > 1 ? `<div class="acts" style="margin-top:8px"><button class="bg" id="ckall">Ci sono ancora tutte</button></div>` : ''}` : ''}
+  <h3>Speso</h3>${sp.length ? `<div class="card">${sp.map(x => `<div class="ri"><span class="rn"><b>${esc(x.shop || 'Spesa')}</b><small>${esc(dayFmt.format(dt(x.date)))}${who(x.by) ? ' · ' + esc(who(x.by)) : ''}</small></span><span class="rq">${eur(x.total)}</span></div>`).join('')}</div>` : '<p class="sub">Nessuno scontrino registrato in questa settimana.</p>'}
+  ${prices.length ? `<details class="more"><summary>Quanto è costato cosa (${prices.length})</summary><div class="card">${prices.map(i => `<div class="ri"><span class="rn"><b>${esc(i.n)}</b></span><span class="rq">${eur(i.price)}</span></div>`).join('')}</div></details>` : ''}
+  <p class="sub">Nel mese: <b>${eur(mtot)}</b> · <button class="lnk" data-act="spese">Vedi le spese del mese</button></p>
+  <h3>Cosa è entrato</h3>${ins.length ? `<div class="card">${ins.map(line).join('')}</div>` : '<p class="sub">Niente di registrato.</p>'}
+  <h3>Cosa è uscito</h3>${outs.length ? `<div class="card">${outs.map(line).join('')}</div>` : `<p class="sub">Niente di registrato.${w === 0 ? ' Quando usi o cucini qualcosa, tocca "Ho usato" in Dispensa.' : ''}</p>`}
+  ${w === 0 && !S.mov.some(x => x.date < a) ? '<p class="hint">Il resoconto conta da quando hai aggiornato l\'app: le settimane si riempiono man mano.</p>' : ''}
+  <div class="acts"><button class="bg" data-act="keeprep">Condividi</button><button class="bp" data-act="close">Fatto</button></div>`, m => {
+    m.querySelectorAll('[data-rw]').forEach(x => x.onclick = () => reportModal(+x.dataset.rw));
+    const ck = m.querySelector('#chk'); if (ck) ck.addEventListener('click', e => { const bt = e.target.closest('[data-ck]'); if (!bt) return; const r = bt.closest('.ck'); const d = S.disp.find(x => x.id === r.dataset.id); if (!d) return;
+      if (bt.dataset.ck === 'si') stillThere([d.id]); else { S.movRec = []; const old = { ...d }; try { withHow('finito', () => { if (isLv(d)) save('dispensa', d.id, { ...d, qty: 0, lvl: 'pieno' }); else save('dispensa', d.id, { ...d, qty: 0 }) }); addToSpesa([{ name: d.name, qty: null, unit: spesaUnit(d.name) }], true) } finally { var mv = S.movRec; S.movRec = null } toast(`${d.name} finito, messo in spesa`, () => { undoDisp([old], mv); reportModal(w) }) }
+      r.remove(); if (!ck.children.length) reportModal(w) });
+    const all = m.querySelector('#ckall'); if (all) all.onclick = () => { stillThere([...m.querySelectorAll('#chk .ck')].map(r => r.dataset.id)); toast('Segnate: ci sono ancora'); reportModal(w) };
+    S.repW = w
+  })
+}
+function reportText(w) {
+  const [a, b] = weekRange(w); const inW = x => x.date >= a && x.date <= b; const M = S.mov.filter(inW);
+  const sp = S.spese.filter(inW).reduce((s, x) => s + (x.total || 0), 0);
+  const f = L => aggMov(L).map(c => `- ${c.n}${c.q ? ' ' + fmtQ(c.q, c.u) : ''}${c.how ? ' (' + (HOW_L[c.how] || c.how) + ')' : ''}`).join('\n') || '- niente';
+  return `Settimana ${a} – ${b}\nSpeso: ${eur(sp)}\n\nEntrato:\n${f(M.filter(x => x.k === 'in'))}\n\nUscito:\n${f(M.filter(x => x.k === 'out'))}`
 }
 
 /* ---------- render ---------- */
@@ -482,11 +673,12 @@ function renderDisp() {
   const row = (d, showCat) => {
     const dd = d.scad ? daysTo(d.scad) : null; const bits = [isLv(d) && d.lvl && d.lvl !== 'pieno' ? lvText(d) : '', S.luogo === 'tutto' ? LUOGO_L[d.luogo] : '', showCat ? CAT_L[catOf(d)] : ''].filter(Boolean).map(esc);
     if (d.scad) bits.push(`<span class="sc${dd < 0 ? ' bad' : dd <= 3 ? ' warn' : ''}">${dd < 0 ? (d.scadStima ? 'forse scaduto' : 'scaduto') : (d.scadStima ? 'scade circa ' : 'scade ') + scadTxt(d.scad)}</span>`);
-    return `<button class="ri" data-act="dedit" data-id="${d.id}"><span class="rn"><b>${esc(d.name)}</b>${bits.length ? `<small>${bits.join(' · ')}</small>` : ''}</span><span class="rq">${isLv(d) ? `${lvBar(d)}${lvQty(d)}` : d.unit === 'qb' || d.qty == null ? '' : fmtQ(d.qty, d.unit)}</span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>`
+    return `<div class="ri rw"><button class="rb" data-act="dedit" data-id="${d.id}"><span class="rn"><b>${esc(d.name)}</b>${bits.length ? `<small>${bits.join(' · ')}</small>` : ''}</span><span class="rq">${isLv(d) ? `${lvBar(d)}${lvQty(d)}` : d.unit === 'qb' || d.qty == null ? '' : fmtQ(d.qty, d.unit)}</span></button><button class="dm" data-act="dminus" data-id="${d.id}" aria-label="Ne ho usato un po': ${esc(d.name)}">−</button></div>`
   };
   const sec = (id, title, n, body, cls = '') => { const closed = !q && S.fold.includes(id); return `<section class="grp ${cls}${closed ? ' closed' : ''}"><h3 data-act="fold" data-v="${id}">${title} <small>${n}</small>${IC.chev}</h3><div class="card">${body}</div></section>` };
   let h = '';
   const mig = S.disp.filter(d => !isLv(d) && !d.trackSet && !zero(d) && prof(d.name).lv);
+  const ckl = !q && S.disp.length ? checkList() : []; if (ckl.length) h += `<button class="alert ckal" data-act="report"><b>${ckl.length === 1 ? '1 cosa da verificare' : ckl.length + ' cose da verificare'}</b> ${esc(listTxt(ckl.map(c => c.d.name)))}: ci sono ancora? <small>Tocca per controllare</small></button>`;
   if (mig.length && !q) h += `<div class="alert mig"><b>Da contare per livello?</b> ${mig.slice(0, 4).map(d => esc(d.name)).join(', ')}${mig.length > 4 ? '…' : ''} si usano poco alla volta: invece della quantità basta segnare se sono piene, a metà o quasi finite.<span class="migb"><button class="sm" data-act="migno">No grazie</button><button class="sm on" data-act="migok">Sì, converti</button></span></div>`;
   if (!S.disp.length) h = `<div class="emptyc"><b>La dispensa è vuota</b><p>Tocca + per aggiungere: fotografa un prodotto o lo scontrino, oppure scrivi tutto in una volta.</p><button class="bp" data-act="dplus">Aggiungi</button></div>`;
   else if (!all.length) h = `<div class="emptyc">${q ? 'Nessun risultato.' : 'Qui non c\'è niente.'}</div>`;
@@ -1028,16 +1220,16 @@ let tt; function toast(t, undo) {
   el.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => el.classList.remove('show'), undo ? 6500 : 2800)
 }
 // elimina con possibilità di ripensarci
-function delU(c, id, what) { const old = S[KEY[c]].find(x => x.id === id); if (!old) return; del(c, id); const { id: _i, ...data } = old; toast(`${what || old.name || 'Elemento'}: eliminato`, () => save(c, id, data)) }
+function delU(c, id, what) { const old = S[KEY[c]].find(x => x.id === id); if (!old) return; S.lastMov = null; del(c, id); const lm = S.lastMov; const { id: _i, ...data } = old; toast(`${what || old.name || 'Elemento'}: eliminato`, () => { if (c === 'dispensa') undoDisp([old], [lm]); else save(c, id, data) }) }
 function go(t) { if (!TABS.includes(t)) t = 'settimana'; if (t === S.tab) { window.scrollTo({ top: 0, behavior: 'smooth' }); return } S.tab = t; history.pushState(null, '', '#' + t); render(); window.scrollTo(0, 0) }
 
 /* ---------- backup e ripristino ---------- */
-const BK_COLS = ['dispensa', 'ricette', 'libro', 'spesa', 'spese', 'presenze', 'menu', 'stats', 'attivita'];
+const BK_COLS = ['dispensa', 'ricette', 'libro', 'spesa', 'spese', 'presenze', 'menu', 'stats', 'attivita', 'movimenti'];
 const runAll = async jobs => { for (let i = 0; i < jobs.length; i += 20) await Promise.all(jobs.slice(i, i + 20).map(j => j())) };
 async function buildBackup(light) {
   const { fs } = F; const out = { app: 'cosa-si-mangia', v: APP_V, at: Date.now(), fam: {}, cols: {} };
   const g = await fs.getDoc(famRef()); out.fam = g.exists() ? g.data() : {}; delete out.fam.gkey; delete out.fam.tkey;
-  for (const c of BK_COLS) { if (light && c === 'attivita') continue; const s = await fs.getDocs(col(c)); out.cols[c] = {}; s.docs.forEach(d => out.cols[c][d.id] = d.data()) }
+  for (const c of BK_COLS) { if (light && (c === 'attivita' || c === 'movimenti')) continue; const s = await fs.getDocs(col(c)); out.cols[c] = {}; s.docs.forEach(d => out.cols[c][d.id] = d.data()) }
   return out
 }
 async function downloadBackup() {
@@ -1330,7 +1522,7 @@ function dispModal(d) {
       const lv = curTrk() === 'livello'; const base = { ...(isNew ? {} : d), name, luogo, cat: E(f, 'cat').value || guessCat(name), scad: E(f, 'scad').value || '', scadStima: scadAuto && !!E(f, 'scad').value };
       const nl = (f.querySelector('input[name=lvl]:checked') || {}).value || 'pieno'; const nc = parseFloat(ci.value); const confs = isNaN(nc) ? 1 : Math.max(0, round(nc)); const cu = E(f, 'cu').value;
       const rec = lv ? { ...base, track: 'livello', trackSet: true, unit: cu, qty: confs, lvl: nl } : { ...base, track: '', trackSet: true, lvl: '', qty: qs === '' ? null : parseFloat(qs), unit: E(f, 'unit').value };
-      save('dispensa', isNew ? null : d.id, rec); if (isNew) logA('ha aggiunto in dispensa: ' + name);
+      withHow(isNew ? 'aggiunto' : 'corretto', () => save('dispensa', isNew ? null : d.id, rec)); if (isNew) logA('ha aggiunto in dispensa: ' + name);
       // quello che hai corretto a mano diventa la regola per questo prodotto
       const lp = {}; if (trkTouched && (isNew || lv !== isLv(d))) lp.lv = lv; if (unitTouched && (isNew || rec.unit !== d.unit)) lp.u = rec.unit;
       if (useTouched) { lp.use = E(f, 'use').value; lp.per = parseFloat(E(f, 'per').value) || null; lp.pack = parseFloat(E(f, 'pack').value) || null }
@@ -1339,7 +1531,7 @@ function dispModal(d) {
       if (e.submitter && e.submitter.value === 'more') { toast(name + ' aggiunto'); dispModal(); const r2 = $('#f').querySelector(`input[name=luogo][value=${luogo}]`); if (r2 && lr && touched) r2.checked = true } else close()
     };
     const x = m.querySelector('#del'); if (x) x.onclick = () => { close(); delU('dispensa', d.id); logA('ha tolto dalla dispensa: ' + d.name) };
-    const fb = m.querySelector('#fin'); if (fb) fb.onclick = () => { close(); if (isLv(d)) { setLevel(d, 'finito'); return } const { id: _i, ...old } = d; save('dispensa', d.id, { ...d, qty: 0 }); addToSpesa([{ name: d.name, qty: null, unit: spesaUnit(d.name) }]); toast(d.name + ' finito, messo in spesa', () => { save('dispensa', d.id, old); S.spesa.filter(y => !y.done && same(y.name, d.name) && y.qty == null).forEach(y => del('spesa', y.id)) }) }
+    const fb = m.querySelector('#fin'); if (fb) fb.onclick = () => { close(); if (isLv(d)) { setLevel(d, 'finito'); return } const old = { ...d }; S.lastMov = null; withHow('finito', () => save('dispensa', d.id, { ...d, qty: 0 })); const lm = S.lastMov; addToSpesa([{ name: d.name, qty: null, unit: spesaUnit(d.name) }]); toast(d.name + ' finito, messo in spesa', () => { undoDisp([old], [lm]); S.spesa.filter(y => !y.done && same(y.name, d.name) && y.qty == null).forEach(y => del('spesa', y.id)) }) }
   })
 }
 const spesaUnit = name => { const p = prof(name); return p.pu || (isPack(p.u) ? p.u : 'pz') };
@@ -1439,7 +1631,7 @@ function reviewReceipt(items, raw, out, opts = {}) {
   out.querySelector('#addr').onclick = () => { rvs.insertAdjacentHTML('beforeend', row({ n: '', q: 1, u: 'pz', luogo: 'dispensa' })); const r = rvs.lastElementChild; upd(r); r.querySelector('.lnk').textContent = 'Chiudi'; r.querySelector('.n').focus() };
   out.querySelector('#rok').onclick = () => {
     const rs = [...out.querySelectorAll('.rv')].filter(r => r.querySelector('.c').checked).map(r => ({ name: r.querySelector('.n').value.trim(), qty: r.querySelector('.q').value === '' ? null : parseFloat(r.querySelector('.q').value), unit: r.querySelector('.u').value, luogo: r.querySelector('.l').value, cat: r.querySelector('.k').value, ux: true })).filter(x => x.name);
-    rs.forEach(mergeDisp); let k = 0; if (rs.length) logA('ha aggiunto in dispensa: ' + listTxt(rs.map(x => x.name)));
+    withHow(opts.receipt ? 'scontrino' : 'aggiunto', () => rs.forEach(mergeDisp)); let k = 0; if (rs.length) logA('ha aggiunto in dispensa: ' + listTxt(rs.map(x => x.name)));
     if (opts.receipt) { const tot = parseFloat(out.querySelector('#rtotal').value); const prs = [...out.querySelectorAll('.rv')].filter(r => r.querySelector('.n').value.trim()).map(r => ({ n: r.querySelector('.n').value.trim(), cat: r.querySelector('.k').value, price: parseFloat((r.querySelector('.pr') || {}).value) || 0 })).filter(x => x.price > 0);
       if (tot > 0 || prs.length) { const total = tot > 0 ? round(tot) : round(prs.reduce((a, x) => a + x.price, 0)); const shop = out.querySelector('#rshop').value.trim(); save('spese', null, { date: today(), month: today().slice(0, 7), total, shop, items: prs, by: S.me || '' }); logA(`ha registrato una spesa di ${eur(total)}${shop ? ' da ' + shop : ''}`) } }
     if (out.querySelector('#rsp').checked) S.spesa.filter(s => rs.some(x => same(x.name, s.name))).forEach(s => { del('spesa', s.id); k++ });
@@ -1863,7 +2055,7 @@ document.addEventListener('click', e => {
   if (e.target.id === 'modal') { close(); return } const b = e.target.closest('[data-act]'); if (!b) return; const a = b.dataset.act, ds = b.dataset;
   if (a === 'close') close(); else if (a === 'reload') location.reload(); else if (a === 'tab') go(ds.v); else if (a === 'live') liveScan(); else if (a === 'osp') guestModal(ds.d, ds.meal); else if (a === 'chef') cycleChef(ds.d, ds.meal); else if (a === 'plan') planModal(); else if (a === 'miss') missModal(); else if (a === 'shop') shopMode();
   else if (a === 'shtog') { const x = S.spesa.find(y => y.id === ds.id); if (x) save('spesa', x.id, { ...x, done: !x.done }) }
-  else if (a === 'shend') { const L = S.spesa.filter(x => x.done); close(); L.forEach(x => { mergeDisp({ name: x.name, qty: x.qty, unit: x.unit, ux: x.qty != null }); del('spesa', x.id) }); logA('ha messo in dispensa la spesa: ' + listTxt(L.map(x => x.name))); toast(`${L.length} cose messe in dispensa`) }
+  else if (a === 'shend') { const L = S.spesa.filter(x => x.done); close(); withHow('spesa', () => L.forEach(x => { mergeDisp({ name: x.name, qty: x.qty, unit: x.unit, ux: x.qty != null }); del('spesa', x.id) })); logA('ha messo in dispensa la spesa: ' + listTxt(L.map(x => x.name))); toast(`${L.length} cose messe in dispensa`) }
   else if (a === 'rate') rateDish(ds.k, +ds.v); else if (a === 'eatadd') eatAdd(ds.k); else if (a === 'rplus') ricSheet(); else if (a === 'rimp') importModal(); else if (a === 'rview') { S.rview = ds.v; S.lmax = 60; if (S.rf) S.rf.fonte = ''; render() }
   else if (a === 'lclear') libroClear(ds.f || ''); else if (a === 'lmore') { S.lmax = (S.lmax || 60) + 60; render() } else if (a === 'popen') propModal(ds.pid); else if (a === 'lopen') propModal(ds.id, null, 'libro'); else if (a === 'pdel') { const old = PROPS.slice(); PROPS = PROPS.filter(x => x.pid !== ds.pid); propSave(); render(); toast('Proposta tolta', () => { PROPS = old; propSave(); render() }) }
   else if (a === 'pclear') { const old = PROPS.slice(); PROPS = []; propSave(); render(); toast('Proposte svuotate', () => { PROPS = old; propSave(); render() }) }
@@ -1877,12 +2069,13 @@ document.addEventListener('click', e => {
   else if (a === 'delimp') { const p = pres(ds.d, ds.m); const old = p.imp || []; setPres(ds.d, ds.m, { imp: old.filter((_, i) => i !== +ds.i) }); toast('Impegno eliminato', () => setPres(ds.d, ds.m, { imp: old })) }
   else if (a === 'luogo') { S.luogo = ds.v; render() } else if (a === 'photo') photoModal(); else if (a === 'dadd') dispModal(); else if (a === 'dbulk') bulkModal(); else if (a === 'scan') scanModal();
   else if (a === 'dedit') dispModal(S.disp.find(x => x.id === ds.id));
+  else if (a === 'dminus') quickMinus(ds.id); else if (a === 'duse') useModal(ds.id); else if (a === 'report') reportModal(0); else if (a === 'keeprep') shareText('Resoconto della settimana', reportText(S.repW || 0));
   else if (a === 'dq') { const d = S.disp.find(x => x.id === ds.id); if (d) save('dispensa', d.id, { ...d, qty: Math.max(0, round((d.qty || 0) + (+ds.v) * stepFor(d.unit))) }) }
-  else if (a === 'dzero') { const d = S.disp.find(x => x.id === ds.id); if (d) { save('dispensa', d.id, { ...d, qty: 0 }); addToSpesa([{ name: d.name, qty: null, unit: spesaUnit(d.name) }]); toast(d.name + ' messo in spesa') } }
+  else if (a === 'dzero') { const d = S.disp.find(x => x.id === ds.id); if (d) { withHow('finito', () => save('dispensa', d.id, { ...d, qty: 0 })); addToSpesa([{ name: d.name, qty: null, unit: spesaUnit(d.name) }]); toast(d.name + ' messo in spesa') } }
   else if (a === 'd2spesa') { const d = S.disp.find(x => x.id === ds.id); if (d) { addToSpesa([{ name: d.name, qty: null, unit: spesaUnit(d.name) }]); toast(d.name + ' messo in spesa') } }
   else if (a === 'ropen') ricModal(ds.id); else if (a === 'rnew') ricEdit(); else if (a === 'ai') aiModal();
   else if (a === 'spdel') delU('spesa', ds.id); else if (a === 'spq') { const x = (S._sugg || [])[+ds.i]; if (x) { addToSpesa([{ name: x.name, qty: null, unit: spesaUnit(x.name) }]); toast(x.name + ' in lista') } }
-  else if (a === 'sp2disp') { const L = S.spesa.filter(x => x.done); L.forEach(x => { mergeDisp({ name: x.name, qty: x.qty, unit: x.unit, ux: x.qty != null }); del('spesa', x.id) }); logA('ha messo in dispensa la spesa: ' + listTxt(L.map(x => x.name))); toast(`${L.length} cose messe in dispensa`) }
+  else if (a === 'sp2disp') { const L = S.spesa.filter(x => x.done); withHow('spesa', () => L.forEach(x => { mergeDisp({ name: x.name, qty: x.qty, unit: x.unit, ux: x.qty != null }); del('spesa', x.id) })); logA('ha messo in dispensa la spesa: ' + listTxt(L.map(x => x.name))); toast(`${L.length} cose messe in dispensa`) }
   else if (a === 'spclear') { const L = S.spesa.filter(x => x.done); L.forEach(x => del('spesa', x.id)); toast(`${L.length} tolti dalla lista`, () => L.forEach(({ id, ...d }) => save('spesa', id, d))) }
   else if (a === 'keepspesa') { const L = S.spesa.filter(x => !x.done); if (!L.length) { toast('La lista è vuota'); return } shareText('Spesa', L.map(x => x.name + (x.qty != null ? ` (${fmtQ(x.qty, x.unit)})` : '')).join('\n')) }
   else if (a === 'keepdisp') { if (!S.disp.length) { toast('La dispensa è vuota'); return } shareText('In casa', LUOGHI.map(([k, l]) => { const L = S.disp.filter(d => d.luogo === k && !(typeof d.qty === 'number' && d.qty <= 0)); return L.length ? `${l}:\n${L.map(d => `- ${d.name}${d.qty != null ? ' ' + fmtQ(d.qty, d.unit) : ''}${d.scad ? ' (scade ' + scadTxt(d.scad) + ')' : ''}`).join('\n')}` : '' }).filter(Boolean).join('\n\n')) }
@@ -1910,6 +2103,7 @@ async function connect() {
     const X = await ensureFirebase(); F = { fs: X.fs, db: X.db, fam: S.fam }; const { fs } = F;
     const sub = (name, key) => fs.onSnapshot(col(name), s => { S[key] = s.docs.map(d => ({ id: d.id, ...d.data() })); render() }, dberr);
     sub('dispensa', 'disp'); sub('ricette', 'ric'); sub('libro', 'libro'); sub('spesa', 'spesa'); sub('spese', 'spese'); subWeek();
+    { const d0 = new Date(); d0.setDate(d0.getDate() - 84); fs.onSnapshot(fs.query(col('movimenti'), fs.where('date', '>=', ymd(d0))), s => { S.mov = s.docs.map(d => ({ id: d.id, ...d.data() })); if (S.tab === 'dispensa') render() }, () => { }) }
     fs.onSnapshot(dref('stats', 'acquisti'), d => { S.stats = (d.exists() && d.data().counts) || {}; if (S.tab === 'spesa') render() }, () => { });
     fs.onSnapshot(dref('stats', 'profili'), d => { S.prof = (d.exists() && d.data().p) || {}; render() }, () => { });
     fs.onSnapshot(dref('stats', 'piatti'), d => { S.piatti = (d.exists() && d.data().counts) || {}; if (S.tab === 'ricette') render() }, () => { });
@@ -1936,4 +2130,4 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtl) { S.update = true; render() } hadCtl = true });
   navigator.serviceWorker.register('sw.js').then(reg => { const chk = () => reg.update().catch(() => { }); document.addEventListener('visibilitychange', () => { if (!document.hidden) chk() }); setInterval(chk, 30 * 60e3) }).catch(() => { })
 }
-if (location.hostname === 'localhost') window.__t = { S, same, parseLine, parseMany, prof, fitProf, conv, doseFor, menuNeeds, buildBackup, autoBackup, listBackups, applyBackup, tasteWarn, tipoOf, isVeg };
+if (location.hostname === 'localhost') window.__t = { S, checkList, movTrack, weekRange, aggMov, useModal, reportModal, same, parseLine, parseMany, prof, fitProf, conv, doseFor, menuNeeds, buildBackup, autoBackup, listBackups, applyBackup, tasteWarn, tipoOf, isVeg };

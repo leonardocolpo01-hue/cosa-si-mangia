@@ -488,3 +488,46 @@ details.more .segc{margin:4px 0}
 .fsel{display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 10px}
 .fsel .sel{display:flex;align-items:center;gap:6px;margin:0;flex:1 1 160px;min-width:0;font-size:13px;color:var(--mut);font-weight:700}
 .fsel .sel select{flex:1;min-width:0;min-height:38px;padding:0 10px;border-radius:12px;font-size:14px;font-weight:600}
+/* dispensa: ho usato, meno veloce, resoconto */
+.dbar{display:grid;grid-template-columns:1fr auto;gap:8px;margin:0 0 10px}
+.dbar button{min-height:46px}
+.ri.rw{padding:0 4px 0 0;gap:0}
+.ri.rw .rb{flex:1;display:flex;align-items:center;gap:10px;min-height:54px;padding:8px 6px 8px 14px;background:none;border:0;text-align:left;color:inherit;font:inherit;min-width:0}
+.ri.rw .rn{min-width:0}
+.dm{width:40px;height:40px;border-radius:50%;border:0;background:var(--card2);color:var(--ink);font-size:22px;font-weight:700;line-height:1;flex:none;display:grid;place-items:center;padding:0 0 2px;margin-left:2px}
+.dm:active{background:var(--tomsoft);color:var(--tomt)}
+.alert.ckal{background:color-mix(in srgb,var(--mus) 18%,var(--card))}
+.sheet .uin{display:flex;gap:8px;align-items:center;margin:10px 0}
+.uin input{flex:1;min-width:0}
+.uchips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}
+.uchips .chip{border:0;background:var(--card2);border-radius:99px;min-height:36px;padding:0 13px;font-weight:700;font-size:14px;color:var(--ink)}
+.uchips .hint{width:100%;margin:2px}
+.urow{background:var(--card);border-radius:14px;box-shadow:var(--sh);padding:10px 10px 10px 14px;margin-bottom:8px}
+.urh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.urh b{font-weight:800}
+.urh small{color:var(--mut);font-size:13px}
+.urh .x{margin-left:auto}
+.urow .segc{margin:8px 0 0}
+.urow2{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px}
+.stepper.sm2{display:flex;align-items:center;gap:6px}
+.stepper.sm2 .ib{width:36px;height:36px;font-size:20px}
+.stepper.sm2 input{width:74px;min-height:38px;text-align:center}
+.uu{font-weight:700;color:var(--mut);font-size:14px}
+.ufin{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:700;margin:0}
+.ufin input{width:20px;height:20px;accent-color:var(--tom)}
+.ri.ur{background:var(--card);border-radius:12px;margin-bottom:6px;border:0;box-shadow:var(--sh)}
+.usel{display:flex;align-items:center;gap:8px;background:var(--card);border-radius:12px;padding:10px 14px;margin:10px 0;box-shadow:var(--sh)}
+.usel b{flex:1}
+.uporz{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0 4px;font-weight:700}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0 8px}
+.tile{background:var(--card);border-radius:14px;box-shadow:var(--sh);padding:10px 8px;text-align:center;display:grid;gap:2px}
+.tile b{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}
+.tile small{color:var(--mut);font-size:12px;font-weight:700;line-height:1.25}
+.ri.ck .sm{flex:none}
+.ri.ck .sm.on{background:var(--tomsoft);color:var(--tomt)}
+.ri.mv{min-height:46px}
+h3 .cnt{color:var(--mut);font-weight:700;margin-left:4px}
+.uin .bp{min-height:44px;padding:0 16px;flex:none}
+.uin .mic{flex:none}
+.sheet .stepper.sm2 input{width:78px;max-width:78px;padding:0 4px;font-size:17px!important;min-height:38px}
+.urow2 label.ufin{display:flex;flex-direction:row;align-items:center;gap:6px;margin:0}
