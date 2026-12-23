@@ -630,3 +630,4 @@ li.sp.done .pico{filter:grayscale(1);opacity:.45}
 .urw .swf{gap:12px;padding-left:12px}
 #toast{touch-action:none;user-select:none;-webkit-user-select:none}
 #toast.show{cursor:grab}
+#toast.show{pointer-events:auto}
